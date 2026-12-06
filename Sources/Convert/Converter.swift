@@ -17,15 +17,17 @@ enum Converter {
             let p = await Task.detached { FF.probe(input) }.value
             if p.ok, t.group == .audio, !p.hasAudio { throw ConvertError("This file has no audio track") }
             if p.ok, t.group == .video, !p.hasVideo { throw ConvertError("This file has no video track") }
-            let out = try uniqueOutput(for: input, ext: t.ext)
-            try await withSoftwareFallback(t, s, runner: runner) { s in
-                let codec = t.group == .audio ? FF.audioArgs(t, s, p) : FF.videoArgs(t, s, p)
-                let args = FF.common + ["-i", input.path] + codec + [out.path]
-                do {
-                    try await runner.run(ff, args, duration: p.duration, progress: progress)
-                } catch {
-                    try? FileManager.default.removeItem(at: out)
-                    throw error
+            let out = try await Output.file(for: input, ext: t.ext) { file in
+                try await withSoftwareFallback(t, s, runner: runner) { s in
+                    let codec = t.group == .audio ? FF.audioArgs(t, s, p) : FF.videoArgs(t, s, p)
+                    let args = FF.common + ["-i", input.path] + codec + [file.path]
+                    do {
+                        try await runner.run(ff, args, duration: p.duration, progress: progress)
+                    } catch {
+                        // The second try, with the software encoder, starts from nothing.
+                        try? FileManager.default.removeItem(at: file)
+                        throw error
+                    }
                 }
             }
             return [out]
@@ -35,9 +37,11 @@ enum Converter {
 
         case .document:
             if t.id == "pdf-doc" {
-                let out = try uniqueOutput(for: input, ext: "pdf")
-                try await DocConv.toPDF(input, out, a4: s.paperA4, runner: runner)
-                return [out]
+                return [
+                    try await Output.file(for: input, ext: "pdf") { file in
+                        try await DocConv.toPDF(input, file, a4: s.paperA4, runner: runner)
+                    }
+                ]
             }
             if t.id == "md" {
                 return [try await Task.detached { try DocConv.markdown(input, runner: runner) }.value]

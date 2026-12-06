@@ -39,15 +39,10 @@ enum ImageConv {
 
     /// Writes a new output file. Stopped or failed: no half-written or unwanted file stays behind.
     private static func save(_ input: URL, _ t: Target, _ runner: Runner, _ write: (URL) throws -> Void) throws -> URL {
-        let out = try uniqueOutput(for: input, ext: t.ext)
-        do {
-            try write(out)
+        try Output.file(for: input, ext: t.ext) { file in
+            try write(file)
             try runner.checkCancelled()
-        } catch {
-            try? FileManager.default.removeItem(at: out)
-            throw error
         }
-        return out
     }
 
     /// Encodes as the target format, keeping the source's EXIF, IPTC and GPS data (except in a PDF).
