@@ -77,6 +77,11 @@ samples+=("$OUT/note.txt")
 printf '<!DOCTYPE html><html><head><title>Page</title></head><body><h1>Hi</h1><p>There</p></body></html>' > "$OUT/page.html"
 samples+=("$OUT/page.html")
 
+# A real Pages document (the one every platform's tests use). Convert reads its text itself.
+if [ -f "$ROOT/../Tests/Fixtures/sample.pages" ]; then
+  cp "$ROOT/../Tests/Fixtures/sample.pages" "$OUT/sample.pages" && samples+=("$OUT/sample.pages")
+fi
+
 # A PDF with real text in it, so the text extractions have something to read.
 # Written by hand (tests/pdf_sample.py) so this works on a machine with no
 # browser and no LibreOffice, where those conversions still have to work.
@@ -178,6 +183,30 @@ if [ -f "$OUT/tone.mp3" ]; then
 fi
 if [ -f "$OUT/font.woff2" ]; then
   check "ttf -> woff2 is WOFF2" "$OUT/font.woff2" bash -c "head -c 4 '$OUT/font.woff2' | grep -q wOF2"
+fi
+
+# A Pages document's words, wherever they can be read back. The Word and ODT checks drop the tags
+# first, because LibreOffice may cut a paragraph into several runs.
+if [ -f "$OUT/sample.txt" ]; then
+  check "pages -> txt has the words" "$OUT/sample.txt" grep -qF "Grüße aus Zürich" "$OUT/sample.txt"
+fi
+if [ -f "$OUT/sample.html" ]; then
+  check "pages -> html has the words" "$OUT/sample.html" grep -qF "<p>Grüße aus Zürich" "$OUT/sample.html"
+fi
+PAGES_WORDS='import re, sys, zipfile
+xml = zipfile.ZipFile(sys.argv[1]).read(sys.argv[2]).decode("utf-8")
+assert "Grüße aus Zürich" in re.sub(r"<[^>]+>", "", xml)'
+if [ -f "$OUT/sample.docx" ]; then
+  check "pages -> docx has the words" "$OUT/sample.docx" "$PYTHON" -c "$PAGES_WORDS" "$OUT/sample.docx" word/document.xml
+fi
+if [ -f "$OUT/sample.odt" ]; then
+  check "pages -> odt has the words" "$OUT/sample.odt" "$PYTHON" -c "$PAGES_WORDS" "$OUT/sample.odt" content.xml
+fi
+if [ -f "$OUT/sample.rtf" ]; then
+  check "pages -> rtf is RTF" "$OUT/sample.rtf" bash -c "head -c 20 '$OUT/sample.rtf' | grep -q 'rtf1'"
+fi
+if [ -f "$OUT/sample.pdf" ] && have pdftotext; then
+  check "pages -> pdf has the words" "$OUT/sample.pdf" bash -c "pdftotext '$OUT/sample.pdf' - | grep -qF 'Convert sample'"
 fi
 
 if [ -f "$OUT/icon.png" ]; then

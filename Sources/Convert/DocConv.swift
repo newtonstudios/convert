@@ -15,8 +15,13 @@ enum DocConv {
         return ext == "txt" || ext == "text" || !textutilInputs.contains(ext)
     }
 
-    /// Markdown becomes a styled HTML file in a temp folder; everything else is used as is.
+    /// Markdown becomes a styled HTML file in a temp folder, and a Pages document a Rich Text file
+    /// with its text; everything else is used as is.
     private static func source(for input: URL) throws -> (url: URL, cleanup: () -> Void) {
+        if Pages.isPages(input) {
+            let rtf = try Pages.renderToTempRTF(input)
+            return (rtf, { try? FileManager.default.removeItem(at: rtf.deletingLastPathComponent()) })
+        }
         guard Markdown.isMarkdown(input) else { return (input, {}) }
         let html = try Markdown.renderToTempHTML(input)
         return (html, { try? FileManager.default.removeItem(at: html.deletingLastPathComponent()) })
@@ -55,6 +60,8 @@ enum DocConv {
         let text: String?  // Nil: the file is Markdown already.
         if Markdown.isMarkdown(input) {
             text = nil
+        } else if Pages.isPages(input) {
+            text = Pages.markdown(try Pages.paragraphs(of: input))
         } else if ext == "txt" || ext == "text" {
             text = MarkdownWriter.markdown(fromPlainText: try String(contentsOf: input, encoding: .utf8))
         } else if isPlain(input) {

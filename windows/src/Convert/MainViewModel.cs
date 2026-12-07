@@ -53,6 +53,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public MediaKind? PrimaryKind => Kinds.Count == 1 ? Kinds.First() : null;
     private string GroupKey => string.Join("+", Kinds.Select(k => k.ToString().ToLowerInvariant()).Order());
 
+    /// <summary>Pages documents come out as text only, which the window says.</summary>
+    public bool HasPages => Files.Any(Pages.IsPages);
+
     // Format and settings
 
     private Target? target;

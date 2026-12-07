@@ -202,6 +202,9 @@ if perl -e 'alarm shift; exec @ARGV' "$TIMEOUT" "$BIN" --cli docx "$OUT/docx-sam
   cp "$OUT/docx-sample/sample.docx" "$SAMPLES/sample.docx"
 fi
 
+# A Pages document, written by Pages itself (there is no other way to make one).
+cp "$(dirname "$0")/../Tests/Fixtures/sample.pages" "$SAMPLES/sample.pages"
+
 if [[ -n "$FFMPEG" ]]; then
   ff() { "$FFMPEG" -v error -y "$@"; }
   # Hi-res stereo WAV: 24-bit, 96 kHz.
@@ -258,7 +261,7 @@ fi
 # --- Conversions ----------------------------------------------------------------------
 
 NEEDS_FFMPEG=" sample.mp4 stream.ts sample.wav sample.png "
-for name in sample.mp4 stream.ts sample.wav sample.png sample.md sample.txt script.ts sample.docx sample.pdf \
+for name in sample.mp4 stream.ts sample.wav sample.png sample.md sample.txt script.ts sample.docx sample.pages sample.pdf \
   sample.ttf sample.ttc sample.woff sample.woff2; do
   sample="$SAMPLES/$name"
   # Ask the app which formats it offers for this file (same logic as the window). It may look
@@ -321,6 +324,18 @@ icon_check() {  # icon_check <sample> <target> <first bytes as hex>
 }
 icon_check sample.png ico 00000100
 icon_check sample.png icns 69636e73   # icns
+
+# --- Pages documents ------------------------------------------------------------------
+# The text of the Pages document arrives, umlauts and all.
+
+pages_text="$RUNS/sample.pages-txt/sample.txt"
+if [[ -f "$pages_text" ]]; then
+  if grep -q "Grüße aus Zürich" "$pages_text"; then
+    pass "txt:text" "sample.pages" "the document's text is in the output"
+  else
+    fail "txt:text" "sample.pages" "the document's text is missing from the output"
+  fi
+fi
 
 # --- Fonts ----------------------------------------------------------------------------
 # Every converted font starts with the bytes of the format that was asked for. A collection

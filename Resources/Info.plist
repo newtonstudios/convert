@@ -29,6 +29,8 @@
 				<string>com.microsoft.word.doc</string>
 				<string>org.oasis-open.opendocument.text</string>
 				<string>net.daringfireball.markdown</string>
+				<string>com.apple.iwork.pages.sffpages</string>
+				<string>com.apple.iwork.pages.pages</string>
 				<string>public.truetype-ttf-font</string>
 				<string>public.opentype-font</string>
 				<string>public.truetype-collection-font</string>
@@ -62,6 +64,24 @@
 	<string>NSApplication</string>
 	<key>UTImportedTypeDeclarations</key>
 	<array>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+				<string>public.composite-content</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Pages document</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.apple.iwork.pages.sffpages</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>pages</string>
+				</array>
+			</dict>
+		</dict>
 		<dict>
 			<key>UTTypeConformsTo</key>
 			<array>

@@ -56,19 +56,32 @@ def _zenity():
 
 # ── Choosing ─────────────────────────────────────────────────────────────
 
+PAGES_NOTE = "Pages documents are converted as text and headings, without pictures, tables or layout."
+
+
+def note_for(files):
+    """The line under the question, when the selection needs one."""
+    if any(f.lower().endswith(".pages") for f in files):
+        return PAGES_NOTE
+    return ""
+
 
 def _pick(files, targets):
     suggested = formats.preferred(files, targets)
     count = "%d file%s" % (len(files), "" if len(files) == 1 else "s")
     if len(files) == 1:
         count = os.path.basename(files[0])
+    # The note goes under the question, which is the one line of text the
+    # picker has.
+    note = note_for(files)
+    question = "Convert %s to:" % count + ("\n\n" + note if note else "")
 
     zenity = _zenity()
     if zenity:
         cmd = [
             zenity, "--list", "--radiolist",
             "--title=Convert",
-            "--text=Convert %s to:" % _escape(count),
+            "--text=%s" % _escape(question),
             "--column=", "--column=Format", "--column=id",
             "--hide-column=3", "--print-column=3",
             "--width=340", "--height=460",
@@ -83,7 +96,7 @@ def _pick(files, targets):
 
     dialog = tools.find("kdialog")
     if dialog:
-        args = [dialog, "--title", "Convert", "--radiolist", "Convert %s to:" % count]
+        args = [dialog, "--title", "Convert", "--radiolist", question]
         for target in targets:
             args += [target.label, target.id, "on" if target is suggested else "off"]
         code, out, _ = tools.run(args, timeout=None)

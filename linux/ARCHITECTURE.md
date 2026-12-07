@@ -36,6 +36,7 @@ There is no build step and no dependency: it is a Python package that runs where
 | `images.py` | `ImageConv.swift`, `Icon.swift` | Images, through ImageMagick (decoder named, own policy in `magick/`); SVG through `rsvg-convert`; which sizes an icon holds |
 | `icns.py` | `Icon.swift` | The ICNS container around the PNGs ImageMagick makes for each size |
 | `docs.py`, `markdown.py` | `DocConv.swift`, `Markdown.swift` | Documents: LibreOffice, browser printing, Markdown → HTML |
+| `pages.py` | `Pages.swift` | Pages documents: their text and headings, read from the `.iwa` files, as an HTML page |
 | `htmlclean.py` | `DocBrowser.cs` (`CleanScript`) | HTML made safe to print or hand to LibreOffice |
 | `pdfs.py`, `docwrite.py` | `DocConv.swift`, `PDFText.swift`, `DocWriter*.cs` | PDF → images, text, Word/ODT/RTF |
 | `fonts.py` | `FontConv.swift`, `SFNT.swift`, `WOFF.swift`, `WOFF2.swift` | Fonts, through fontTools |
@@ -69,13 +70,19 @@ the alternative -- Pillow, PyMuPDF, python-docx, and their native wheels -- is d
 and keep current, which this project doesn't do. A distribution's tools are already installed, already
 updated, and already trusted by the person running them. Where that isn't true the format is hidden.
 
-The three exceptions are deliberate:
+The four exceptions are deliberate:
 
 - **Markdown → HTML** (`markdown.py`) is Convert's own, so Markdown → PDF, HTML and text need nothing
   installed, and the output is the same on every machine.
 - **PDF → Word/ODT/RTF** (`docwrite.py`) writes the files itself, so a text extraction doesn't need
   LibreOffice. It is the smallest correct DOCX, ODT and RTF that Word and LibreOffice open without
   complaint; the tests check the structure, not just that a file appeared.
+- **Pages** (`pages.py`) is read by Convert, because nothing on Linux reads a `.pages` file, and the
+  Mac doesn't use Pages for it either. It unzips the `Index/*.iwa` files, unpacks their Snappy chunks
+  and walks the Protocol Buffers messages for the text and the paragraph styles; everything else is
+  stepped over, so the result is text and headings only. Every length is checked against what is
+  really there, and nothing unpacks past 256 MiB. The paragraphs become an HTML page of Convert's own,
+  which the document conversions take like any HTML file.
 - **ICNS** (`icns.py`) is packed by Convert, because ImageMagick reads it but can't write it. It is a
   list of PNGs with a type and a length each, in the slots and order of the Mac's `Icon.swift`;
   ImageMagick still makes every PNG.

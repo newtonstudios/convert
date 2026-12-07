@@ -39,7 +39,7 @@ A small window opens showing only the formats that make sense for what you selec
 | 🎵 **Audio** (mp3, wav, opus, flac, m4a, ogg, …) | MP3, M4A (AAC), M4A (HE-AAC), WAV, AIFF, FLAC, ALAC, Opus, OGG, WMA, AC3, WavPack, MP2 |
 | 🎬 **Video** (mp4, mov, mkv, webm, avi, …) | MP4 (H.264 / HEVC / AV1), MOV (ProRes 422), WebM (VP9), MKV, animated GIF, **or any audio format** (pulls out the soundtrack) |
 | 🖼️ **Images** (heic, jpg, png, webp, tiff, raw, svg, …) | JPEG, PNG, HEIC, AVIF, WebP, TIFF, GIF, BMP, ICO, ICNS, PDF |
-| 📄 **Documents** (docx, doc, odt, rtf, html, txt, md) | PDF, Word (DOCX / DOC), ODT, RTF, plain text, HTML, Markdown |
+| 📄 **Documents** (docx, doc, odt, rtf, html, txt, md, pages) | PDF, Word (DOCX / DOC), ODT, RTF, plain text, HTML, Markdown |
 | 📕 **PDF** | PNG or JPEG images (one per page), Word (DOCX), ODT, RTF, Markdown or plain text (the text only, see below) |
 | 🔤 **Fonts** (ttf, otf, ttc, woff, woff2) | WOFF2, WOFF (web fonts), TTF / OTF (desktop fonts) |
 
@@ -55,6 +55,8 @@ A small window opens showing only the formats that make sense for what you selec
 You can also open the app on its own and drag files onto the window.
 
 **PDF to Word** gives you the PDF's text as an editable document: paragraphs are put back together, and fonts, sizes, bold and italic are kept where the PDF has them. Pictures, tables and the page layout are not carried over, and a scanned PDF (pictures of pages) has no text to take.
+
+**Pages documents** (`.pages`) are read by Convert itself, so they convert on a Mac without Pages, and on Windows and Linux too. You get the document's text with its headings, in any of the document formats. Pictures, tables, fonts and the page layout are not carried over; for a copy that looks like the original, export it from Pages. Documents with a password, and ones from Pages ’09 or earlier, can't be read.
 
 **Icons** (ICO for Windows programs and website favicons, ICNS for Mac apps) hold one picture at several sizes: 16, 32, 48 and 256 px in an ICO, and 16 up to 1024 px in an ICNS. Convert centres your picture on a transparent square (it's padded, never cropped or stretched) and scales it to each of them. A size bigger than the picture is left out instead of being blown up, so start from 256 px or more for a full ICO and 1024 px for a full ICNS. An SVG has every size.
 
@@ -150,6 +152,7 @@ Team roles:
 - **Markdown** covers the common syntax (headings, bold, italic, lists, task lists, tables, code, quotes, links). Footnotes, HTML inside Markdown and images aren't rendered.
 - **Excel and PowerPoint** files aren't supported (they'd need LibreOffice).
 - **PDF to Word** carries over text only (see above).
+- **Pages documents** carry over text and headings only (see above).
 - **Markdown export** guesses headings from the text size, and has no tables or images: a table's cells become paragraphs of their own.
 - **Fonts:** no conversion between TrueType and CFF outlines (a real TTF ↔ OTF conversion), and WOFF2 files that hold several fonts aren't read.
 - **Converting images** keeps only the first frame of an animated GIF or a multi-image HEIC.
@@ -178,6 +181,7 @@ The Finder menu item is a tiny Automator Quick Action (`~/Library/Services/Conve
 | `Sources/Convert/FFmpeg.swift` | ffmpeg arguments for each audio/video format |
 | `Sources/Convert/ImageConv.swift`, `SVG.swift`, `Icon.swift` | Image conversion; SVG drawings; ICO and ICNS icons |
 | `Sources/Convert/DocConv.swift`, `PDFText.swift` | Document conversion, document → PDF, PDF → images/text/Word |
+| `Sources/Convert/Pages.swift` | Reads the text and headings out of a Pages document |
 | `Sources/Convert/FontConv.swift`, `SFNT.swift`, `WOFF.swift`, `WOFF2.swift` | Font conversion: TrueType/OpenType files, and the two web font wrappers |
 | `Sources/Convert/Markdown.swift` | Markdown → HTML |
 | `Sources/Convert/MarkdownWriter.swift` | Styled text → Markdown (documents and PDFs to Markdown) |

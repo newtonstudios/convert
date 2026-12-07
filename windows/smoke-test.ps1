@@ -24,7 +24,9 @@
   fallback folder instead.
 
   Font samples are copies of fonts that come with Windows; nothing is committed. Converted fonts are
-  also checked for the right first bytes, and so are icons (ICO, ICNS).
+  also checked for the right first bytes, and so are icons (ICO, ICNS). The one committed sample is a
+  Pages document (Tests\Fixtures\sample.pages at the top of the repository, written by Pages); its
+  HTML output, and its text output where LibreOffice is installed, are checked for its text.
 
   Formats with a hardware encoder (H.264, HEVC, MKV; ProRes has none on Windows) also run with
   hardware encoding off. On a machine without a GPU encoder (e.g. GitHub's Windows runners) the
@@ -292,7 +294,7 @@ if (-not $LibreOffice) {
 if ($AllTargets -notcontains "heic") { Write-Host "Note: HEIC isn't offered here (needs the HEIF and HEVC extensions from the Store)." }
 if ($AllTargets -notcontains "he-aac") { Write-Host "Note: HE-AAC isn't offered here (needs an ffmpeg built with libfdk_aac)." }
 
-# --- Samples (generated, nothing committed) --------------------------------------------------
+# --- Samples (generated, nothing committed but the Pages document) ---------------------------
 
 function Write-Sample([string]$Name, [string]$Text) {
     [IO.File]::WriteAllText((Join-Path $Samples $Name), $Text.Replace("`r`n", "`n"), $Utf8)
@@ -409,6 +411,15 @@ if (Test-Path -LiteralPath (Join-Path $Samples "sample.ttf")) {
     New-SampleWithApp "sample.ttf" "font-woff2" "sample.woff2" "font-sample"
 }
 
+# A Pages document can't be made without Pages, so this one was written by Pages and is committed,
+# shared with the Mac and Linux tests.
+$PagesSample = Join-Path $PSScriptRoot "..\Tests\Fixtures\sample.pages"
+if (Test-Path -LiteralPath $PagesSample -PathType Leaf) {
+    Copy-Item -LiteralPath $PagesSample -Destination (Join-Path $Samples "sample.pages")
+} else {
+    $script:SampleErrors["sample.pages"] = "$PagesSample is missing"
+}
+
 # --- Hardware encoders -----------------------------------------------------------------------
 
 if ($FFmpeg) {
@@ -427,13 +438,14 @@ if ($FFmpeg) {
 # --- Conversions -----------------------------------------------------------------------------
 
 $NeedsFFmpeg = @("sample.mp4", "stream.ts", "sample.wav")
-$Documents = @("sample.md", "sample.txt", "script.ts", "sample.docx")
+$Documents = @("sample.md", "sample.txt", "script.ts", "sample.docx", "sample.pages")
 
 # Mirrors DocConv.NeedsLibreOffice: Word/ODT/RTF in or out needs it; Markdown and text to PDF, HTML
-# or text don't.
+# or text don't. A Pages document goes on as HTML, which needs it for text too.
 function Test-NeedsLibreOffice([string]$Name, [string]$Target) {
     if ($Documents -notcontains $Name) { return $false }
     if ($Name -eq "sample.docx") { return $true }
+    if ($Name -eq "sample.pages") { return $Target -ne "pdf-doc" -and $Target -ne "html" }
     if ($Target -eq "pdf-doc" -or $Target -eq "html" -or $Target -eq "txt") { return $false }
     return $true
 }
@@ -451,7 +463,7 @@ function Skip-OrFail-Missing([string]$Label, [string]$Name, [string]$Target) {
 }
 
 foreach ($name in "sample.mp4", "stream.ts", "sample.wav", "sample.png", "sample.md", "sample.txt", "script.ts",
-                  "sample.pdf", "sample.docx", "sample.ttf", "sample.ttc", "sample.woff", "sample.woff2") {
+                  "sample.pdf", "sample.docx", "sample.pages", "sample.ttf", "sample.ttc", "sample.woff", "sample.woff2") {
     $sample = Join-Path $Samples $name
     $exists = Test-Path -LiteralPath $sample -PathType Leaf
     # Ask the app which formats it offers for this file (same logic as the window). It may look
@@ -550,6 +562,25 @@ function Test-IconBytes([string]$Sample, [string]$Target, [string]$Head) {
 }
 Test-IconBytes "sample.png" "ico" "00000100"
 Test-IconBytes "sample.png" "icns" "69636e73"   # icns
+
+# --- Pages -----------------------------------------------------------------------------------
+# Convert reads a Pages document itself, so its text has to arrive, accents and all. HTML needs
+# nothing extra; text needs LibreOffice and is checked where it's installed.
+
+$Gruesse = "Gr$([char]0x00FC)$([char]0x00DF)e aus Z$([char]0x00FC)rich"   # this file stays ASCII
+foreach ($target in "html", "txt") {
+    $dir = Join-Path $Runs "sample.pages-$target"
+    $label = "${target}:text"
+    if (-not (Test-Path -LiteralPath $dir)) { continue }   # skipped
+    $files = @(Get-Outputs $dir (Join-Path $dir "sample.pages"))
+    if ($files.Count -eq 0) { continue }   # the conversion itself failed, and says so above
+    $text = [IO.File]::ReadAllText($files[0].FullName, [Text.Encoding]::UTF8)
+    if ($text.Contains($Gruesse)) {
+        Pass $label "sample.pages" "the text arrived"
+    } else {
+        Fail $label "sample.pages" "the text didn't arrive ($($files[0].FullName))"
+    }
+}
 
 # --- Document -> PDF -------------------------------------------------------------------------
 # The paper size setting is respected, and nothing but the OK line is printed. The file is given by

@@ -82,6 +82,7 @@ public partial class MainWindow : Window
             DropZone.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
             MixedNotice.Visibility = mixed ? Visibility.Visible : Visibility.Collapsed;
             FormatPanel.Visibility = !empty && !mixed && vm.Target != null ? Visibility.Visible : Visibility.Collapsed;
+            PagesNote.Visibility = vm.HasPages ? Visibility.Visible : Visibility.Collapsed;
 
             RefreshFormats();
             RefreshSettings();

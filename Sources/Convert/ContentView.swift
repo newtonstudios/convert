@@ -34,6 +34,13 @@ struct ContentView: View {
                 .fixedSize(horizontal: false, vertical: true)
             } else if let target = model.target {
                 FormRow("Convert to") { formatPicker }
+                if model.files.contains(where: Pages.isPages) {
+                    FormRow("") {
+                        Text("Pages documents are converted as text and headings, without pictures, tables or layout.")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
                 if target.hasSettings {
                     FormRow("") { advancedToggle }
                     if showAdvanced {
