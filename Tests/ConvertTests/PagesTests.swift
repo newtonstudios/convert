@@ -66,7 +66,8 @@ final class PagesTests {
         for start in stride(from: 0, to: index.count, by: 60_000) {
             let part = Array(index[start..<min(start + 60_000, index.count)])
             // A literal with a two-byte length.
-            let chunk = varint(part.count) + [61 << 2, UInt8((part.count - 1) & 0xFF), UInt8((part.count - 1) >> 8)] + part
+            let chunk =
+                varint(part.count) + [61 << 2, UInt8((part.count - 1) & 0xFF), UInt8((part.count - 1) >> 8)] + part
             out += [0, UInt8(chunk.count & 0xFF), UInt8(chunk.count >> 8 & 0xFF), UInt8(chunk.count >> 16)] + chunk
         }
         return out
@@ -183,7 +184,9 @@ final class PagesTests {
 
                 """)
         // What would be Markdown syntax in the text is escaped.
-        let tricky = [Pages.Paragraph(text: "1. *Not* a list", level: 0), Pages.Paragraph(text: "Costs & <b>", level: 2)]
+        let tricky = [
+            Pages.Paragraph(text: "1. *Not* a list", level: 0), Pages.Paragraph(text: "Costs & <b>", level: 2),
+        ]
         #expect(Pages.markdown(tricky) == "1\\. \\*Not\\* a list\n\n## Costs & \\<b>\n")
     }
 
@@ -228,9 +231,11 @@ final class PagesTests {
     @Test func stylePositionsCountTheWayPagesDoes() {
         // An emoji is two units in UTF-16, which is what Pages counts in.
         let cut = Pages.split("Hi 👋\nHeading\nBody", styles: [(0, 0), (6, 2), (14, 0)])
-        #expect(cut == [
-            Pages.Paragraph(text: "Hi 👋"), Pages.Paragraph(text: "Heading", level: 2), Pages.Paragraph(text: "Body"),
-        ])
+        #expect(
+            cut == [
+                Pages.Paragraph(text: "Hi 👋"), Pages.Paragraph(text: "Heading", level: 2),
+                Pages.Paragraph(text: "Body"),
+            ])
         // An empty paragraph is never a heading.
         #expect(Pages.split("\nText", styles: [(0, 1), (1, 0)]).allSatisfy { $0.level == 0 })
     }
@@ -239,7 +244,9 @@ final class PagesTests {
 
     @Test func snappyRepeatsAreUnpacked() throws {
         // Ten times "a": one "a", then "nine more of what's one back".
-        #expect(try IWA.unpack([0, 5, 0, 0, 0x0A, 0x00, 0x61, 0x15, 0x01], limit: 100) == [UInt8](repeating: 0x61, count: 10))
+        #expect(
+            try IWA.unpack([0, 5, 0, 0, 0x0A, 0x00, 0x61, 0x15, 0x01], limit: 100)
+                == [UInt8](repeating: 0x61, count: 10))
         // "abababab": "ab", then "six more of what's two back", which runs into what it writes.
         #expect(
             try IWA.unpack([0, 6, 0, 0, 0x08, 0x04, 0x61, 0x62, 0x09, 0x02], limit: 100) == Array("abababab".utf8))
@@ -306,7 +313,8 @@ final class PagesTests {
 
     @Test func aDocumentSavedAsAFolderIsReadToo() throws {
         // Pages can save a document as a folder ("package") with the index zipped inside it.
-        let zipped = try document("Index.zip", files: ["Index/Document.iwa": packed(storage(1, kind: 0, "In a package"))])
+        let zipped = try document(
+            "Index.zip", files: ["Index/Document.iwa": packed(storage(1, kind: 0, "In a package"))])
         let package = dir.appendingPathComponent("package.pages")
         try FileManager.default.createDirectory(at: package, withIntermediateDirectories: false)
         try FileManager.default.moveItem(at: zipped, to: package.appendingPathComponent("Index.zip"))

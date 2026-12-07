@@ -114,7 +114,7 @@ internal static class SettingsBuilder
                     Check("Hardware encoding (much faster)", s.Hardware, v => s.Hardware = v);
                 break;
 
-            case OutGroup.Image:
+            case OutGroup.Image when !t.IsIcon:
                 if (t.IsLossyImage) ImageQuality();
                 Menu("Max size", s.MaxSize, [(0, "Same as source"), (4096, "4096 px"), (2048, "2048 px"), (1920, "1920 px"), (1280, "1280 px"), (1080, "1080 px"), (512, "512 px")], v => s.MaxSize = v);
                 break;

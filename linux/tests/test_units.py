@@ -18,8 +18,8 @@ SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 
 sys.path.insert(0, SRC)
 
 from convert import (  # noqa: E402
-    cli, core, docs, docwrite, formats, htmlclean, images, kinds, markdown, pages, paths, tools,
-    ui,
+    cli, core, docs, docwrite, formats, htmlclean, icns, images, kinds, markdown, pages, paths,
+    tools, ui,
 )
 from convert.errors import ConvertError  # noqa: E402
 
@@ -160,13 +160,39 @@ class TestKinds(TempFolderTest):
 
 class TestFormats(unittest.TestCase):
     def test_the_catalogue_is_the_macs(self):
-        self.assertEqual(len(formats.CATALOGUE), 45)
+        self.assertEqual(len(formats.CATALOGUE), 47)
         self.assertEqual(formats.CATALOGUE[0].id, "mp4-h264")
         self.assertEqual(formats.CATALOGUE[-1].id, "font-desktop")
         self.assertEqual(formats.BY_ID["he-aac"].label, "M4A (HE-AAC, small)")
         self.assertEqual(formats.BY_ID["he-aac"].ext, "m4a")
         self.assertEqual(formats.BY_ID["gif"].group, formats.VIDEO)
         self.assertEqual(formats.BY_ID["gif-img"].group, formats.IMAGE)
+
+    def test_the_icons_come_after_bmp(self):
+        ids = [t.id for t in formats.CATALOGUE]
+        self.assertEqual(ids[ids.index("bmp"):ids.index("pdf-img") + 1],
+                         ["bmp", "ico", "icns", "pdf-img"])
+        self.assertEqual(formats.BY_ID["ico"].label, "ICO (icon, favicon)")
+        self.assertEqual(formats.BY_ID["ico"].ext, "ico")
+        self.assertEqual(formats.BY_ID["icns"].label, "ICNS (Mac icon)")
+        self.assertEqual(formats.BY_ID["icns"].ext, "icns")
+        for id in ("ico", "icns"):
+            self.assertEqual(formats.BY_ID[id].group, formats.IMAGE)
+
+    def test_icons_have_no_settings(self):
+        # Their sizes are the format's, so neither maxSize nor imageQuality applies.
+        self.assertFalse(formats.BY_ID["ico"].has_settings)
+        self.assertFalse(formats.BY_ID["icns"].has_settings)
+        self.assertTrue(formats.BY_ID["png"].has_settings)
+        self.assertTrue(formats.BY_ID["bmp"].has_settings)
+        self.assertFalse(formats.BY_ID["docx"].has_settings)
+        self.assertFalse(formats.BY_ID["font-woff2"].has_settings)
+
+    def test_icons_are_offered_wherever_imagemagick_is(self):
+        for id in ("ico", "icns"):
+            target = formats.BY_ID[id]
+            self.assertEqual(formats.available(target, kinds.IMAGE, "jpg"), bool(tools.magick()))
+            self.assertIn(formats.IMAGE, kinds.GROUPS_FOR_KIND[kinds.IMAGE])
 
     def test_every_target_is_in_its_group(self):
         for target in formats.CATALOGUE:
@@ -557,6 +583,197 @@ class TestImageMagickPolicy(TempFolderTest):
         cmd, env = calls[0]
         self.assertTrue(any(a.startswith("JPEG:") and a.endswith("input.png[0]") for a in cmd), cmd)
         self.assertEqual(env["XDG_CONFIG_HOME"], tools.MAGICK_GUARD)
+
+
+def png_header(width, height):
+    """The start of a PNG: enough for anything that only reads its size."""
+    import struct
+    import zlib
+
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    chunk = b"IHDR" + ihdr
+    return (b"\x89PNG\r\n\x1a\n" + struct.pack(">I", len(ihdr)) + chunk
+            + struct.pack(">I", zlib.crc32(chunk) & 0xFFFFFFFF))
+
+
+class TestIcons(TempFolderTest):
+    """ICO and ICNS: which sizes go in, and the ICNS container Convert writes itself."""
+
+    def read_icns(self, data):
+        """An ICNS file as [(type, data)], checking every length on the way."""
+        import struct
+
+        self.assertEqual(data[:4], b"icns")
+        self.assertEqual(struct.unpack(">I", data[4:8])[0], len(data))
+        entries = []
+        offset = 8
+        while offset < len(data):
+            kind = data[offset:offset + 4].decode("ascii")
+            length = struct.unpack(">I", data[offset + 4:offset + 8])[0]
+            self.assertGreaterEqual(length, 8)
+            entries.append((kind, data[offset + 8:offset + length]))
+            offset += length
+        self.assertEqual(offset, len(data))
+        return entries
+
+    def test_sizes_never_blow_the_picture_up(self):
+        self.assertEqual(images.icon_sizes("ico", 4000), [16, 32, 48, 256])
+        self.assertEqual(images.icon_sizes("ico", 256), [16, 32, 48, 256])
+        self.assertEqual(images.icon_sizes("ico", 255), [16, 32, 48])
+        self.assertEqual(images.icon_sizes("ico", 40), [16, 32])
+        self.assertEqual(images.icon_sizes("icns", 4000), [16, 32, 64, 128, 256, 512, 1024])
+        self.assertEqual(images.icon_sizes("icns", 1024), [16, 32, 64, 128, 256, 512, 1024])
+        self.assertEqual(images.icon_sizes("icns", 320), [16, 32, 64, 128, 256])
+        self.assertEqual(images.icon_sizes("icns", 16), [16])
+
+    def test_a_tiny_picture_still_gets_the_smallest_size(self):
+        self.assertEqual(images.icon_sizes("ico", 10), [16])
+        self.assertEqual(images.icon_sizes("icns", 1), [16])
+
+    def test_icns_layout(self):
+        pngs = {size: png_header(size, size) + b"pixels %d" % size
+                for size in (16, 32, 64, 128, 256, 512, 1024)}
+        entries = self.read_icns(icns.pack(pngs))
+        self.assertEqual([kind for kind, _ in entries],
+                         ["icp4", "icp5", "ic07", "ic08", "ic09", "ic10",
+                          "ic11", "ic12", "ic13", "ic14"])
+        sizes = {"icp4": 16, "icp5": 32, "ic07": 128, "ic08": 256, "ic09": 512, "ic10": 1024,
+                 "ic11": 32, "ic12": 64, "ic13": 256, "ic14": 512}
+        for kind, data in entries:
+            self.assertEqual(data, pngs[sizes[kind]], kind)
+        # The @2x slots reuse the PNG of the same pixel size, byte for byte.
+        by_kind = dict(entries)
+        self.assertEqual(by_kind["icp5"], by_kind["ic11"])
+        self.assertEqual(by_kind["ic08"], by_kind["ic13"])
+        self.assertEqual(by_kind["ic09"], by_kind["ic14"])
+
+    def test_icns_holds_only_the_sizes_it_was_given(self):
+        pngs = {16: b"a" * 5, 32: b"bb", 64: b"c"}
+        data = icns.pack(pngs)
+        self.assertEqual([kind for kind, _ in self.read_icns(data)],
+                         ["icp4", "icp5", "ic11", "ic12"])
+        self.assertEqual(len(data), 8 + (8 + 5) + (8 + 2) + (8 + 2) + (8 + 1))
+        self.assertEqual(icns.pack({}), b"icns\x00\x00\x00\x08")
+
+    def test_png_size(self):
+        path = write(self.dir, "a.png", png_header(320, 200) + b"rest")
+        self.assertEqual(images.png_size(path), (320, 200))
+        self.assertEqual(images.png_size(write(self.dir, "one.png", PNG)), (1, 1))
+        with self.assertRaises(ConvertError):
+            images.png_size(write(self.dir, "not.png", JPEG))
+        with self.assertRaises(ConvertError):
+            images.png_size(self.path("missing.png"))
+
+    def _fake_tools(self, drawn=(1024, 768)):
+        """ImageMagick and rsvg-convert replaced by what they would write."""
+        calls = []
+
+        def fake_run(cmd, runner=None, timeout=None, on_line=None, check=False, env=None):
+            calls.append((cmd, env))
+            if cmd[0] == "/usr/bin/rsvg-convert":
+                with open(cmd[cmd.index("-o") + 1], "wb") as f:
+                    f.write(png_header(*drawn))
+                return (0, "", "")
+            for i, arg in enumerate(cmd):
+                if arg == "-write":
+                    path = cmd[i + 1].split(":", 1)[1]
+                    size = int(os.path.basename(path).split("-")[1].split(".")[0])
+                    with open(path, "wb") as f:
+                        f.write(png_header(size, size) + b"%d" % size)
+            last = cmd[-1]
+            if last.startswith("PNG32:"):
+                with open(last.split(":", 1)[1], "wb") as f:
+                    f.write(png_header(320, 200))
+            elif last != "null:":
+                with open(last, "wb") as f:
+                    f.write(b"\x00\x00\x01\x00")
+            return (0, "", "")
+
+        def fake_find(tool):
+            return "/usr/bin/rsvg-convert" if tool == "rsvg-convert" else None
+
+        for name, value in (("run", fake_run), ("magick", lambda: "/usr/bin/magick"),
+                            ("find", fake_find)):
+            self.addCleanup(setattr, tools, name, getattr(tools, name))
+            setattr(tools, name, value)
+        return calls
+
+    def test_ico_holds_each_size_made_from_the_full_picture(self):
+        calls = self._fake_tools()
+        source = write(self.dir, "photo.jpg", JPEG)
+        settings = formats.Settings(maxSize=100, imageQuality=0.2)
+        written = images.convert(source, formats.BY_ID["ico"], settings, tools.Runner(),
+                                 lambda f: None)
+        self.assertEqual(written, [self.path("photo.ico")])
+        self.assertEqual(len(calls), 2)
+        (upright, env1), (sizes, env2) = calls
+        self.assertTrue(any(a.startswith("JPEG:") and a.endswith("input.jpg[0]") for a in upright))
+        self.assertIn("-auto-orient", upright)
+        self.assertTrue(upright[-1].startswith("PNG32:"))
+        self.assertEqual(env1["XDG_CONFIG_HOME"], tools.MAGICK_GUARD)
+        self.assertEqual(env2["XDG_CONFIG_HOME"], tools.MAGICK_GUARD)
+        # The 320 x 200 picture holds every ICO size, largest first, each from the full picture.
+        boxes = [sizes[i + 1] for i, a in enumerate(sizes) if a == "-resize"]
+        self.assertEqual(boxes, ["256x256", "48x48", "32x32", "16x16"])
+        self.assertEqual(sizes.count("-clone"), 4)
+        self.assertEqual(sizes[sizes.index("-background") + 1], "none")
+        self.assertEqual(sizes[sizes.index("-gravity") + 1], "center")
+        self.assertEqual(sizes[-3:-1], ["-delete", "0"])
+        for cmd in (upright, sizes):
+            self.assertNotIn("-quality", cmd)
+            self.assertNotIn("100x100>", cmd)
+        self.assertEqual(sorted(os.listdir(self.dir)), ["photo.ico", "photo.jpg"])
+
+    def test_icns_is_packed_from_the_sizes_imagemagick_wrote(self):
+        self._fake_tools()
+        source = write(self.dir, "photo.png", PNG)
+        written = images.convert(source, formats.BY_ID["icns"], formats.Settings(),
+                                 tools.Runner(), lambda f: None)
+        with open(written[0], "rb") as f:
+            entries = self.read_icns(f.read())
+        # 320 x 200: nothing above 256.
+        self.assertEqual([kind for kind, _ in entries],
+                         ["icp4", "icp5", "ic07", "ic08", "ic11", "ic12", "ic13"])
+        for kind, data in entries:
+            self.assertTrue(data.startswith(b"\x89PNG"), kind)
+        self.assertEqual(dict(entries)["ic08"], png_header(256, 256) + b"256")
+
+    def test_an_svg_is_drawn_at_1024_for_an_icon(self):
+        calls = self._fake_tools()
+        source = write(self.dir, "icon.svg", SVG)
+        images.convert(source, formats.BY_ID["icns"], formats.Settings(), tools.Runner(),
+                       lambda f: None)
+        rsvg = calls[0][0]
+        self.assertEqual(rsvg[0], "/usr/bin/rsvg-convert")
+        self.assertEqual(rsvg[rsvg.index("-w") + 1], "1024")
+        self.assertEqual(rsvg[rsvg.index("-h") + 1], "1024")
+        self.assertIn("-a", rsvg)
+        self.assertTrue(any(a.startswith("PNG:") for a in calls[1][0]))
+
+    def test_an_svg_is_drawn_at_its_own_size_otherwise(self):
+        calls = self._fake_tools()
+        source = write(self.dir, "icon.svg", SVG)
+        images.convert(source, formats.BY_ID["png"], formats.Settings(), tools.Runner(),
+                       lambda f: None)
+        self.assertNotIn("-w", calls[0][0])
+
+    def test_a_failed_step_leaves_nothing_behind(self):
+        self._fake_tools()
+        failing = tools.run
+
+        def fail_second(cmd, **kwargs):
+            if cmd[-1] == "null:" or "-delete" in cmd:
+                return (1, "", "convert: no images defined\n")
+            return failing(cmd, **kwargs)
+
+        tools.run = fail_second
+        source = write(self.dir, "photo.png", PNG)
+        for id in ("ico", "icns"):
+            with self.assertRaises(ConvertError) as caught:
+                images.convert(source, formats.BY_ID[id], formats.Settings(), tools.Runner(),
+                               lambda f: None)
+            self.assertIn("no images defined", str(caught.exception))
+        self.assertEqual(os.listdir(self.dir), ["photo.png"])
 
 
 class TestHtmlCleaning(unittest.TestCase):

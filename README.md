@@ -38,7 +38,7 @@ A small window opens showing only the formats that make sense for what you selec
 |---|---|
 | 🎵 **Audio** (mp3, wav, opus, flac, m4a, ogg, …) | MP3, M4A (AAC), M4A (HE-AAC), WAV, AIFF, FLAC, ALAC, Opus, OGG, WMA, AC3, WavPack, MP2 |
 | 🎬 **Video** (mp4, mov, mkv, webm, avi, …) | MP4 (H.264 / HEVC / AV1), MOV (ProRes 422), WebM (VP9), MKV, animated GIF, **or any audio format** (pulls out the soundtrack) |
-| 🖼️ **Images** (heic, jpg, png, webp, tiff, raw, svg, …) | JPEG, PNG, HEIC, AVIF, WebP, TIFF, GIF, BMP, PDF |
+| 🖼️ **Images** (heic, jpg, png, webp, tiff, raw, svg, …) | JPEG, PNG, HEIC, AVIF, WebP, TIFF, GIF, BMP, ICO, ICNS, PDF |
 | 📄 **Documents** (docx, doc, odt, rtf, html, txt, md, pages) | PDF, Word (DOCX / DOC), ODT, RTF, plain text, HTML, Markdown |
 | 📕 **PDF** | PNG or JPEG images (one per page), Word (DOCX), ODT, RTF, Markdown or plain text (the text only, see below) |
 | 🔤 **Fonts** (ttf, otf, ttc, woff, woff2) | WOFF2, WOFF (web fonts), TTF / OTF (desktop fonts) |
@@ -48,7 +48,7 @@ A small window opens showing only the formats that make sense for what you selec
 - **Audio:** bitrate (e.g. MP3 VBR or 320/256/192/128 kbps), sample rate, mono/stereo, 16- or 24-bit for lossless formats
 - **Video:** quality slider, resolution (4K → 480p, never upscales), frame rate, keep or drop audio, hardware encoding on/off
 - **GIF:** width and frame rate
-- **Images:** quality slider, max size
+- **Images:** quality slider, max size (icons have their own sizes, see below)
 - **Documents → PDF:** A4 or US Letter
 - **PDF → images:** resolution (72 / 150 / 300 dpi)
 
@@ -57,6 +57,8 @@ You can also open the app on its own and drag files onto the window.
 **PDF to Word** gives you the PDF's text as an editable document: paragraphs are put back together, and fonts, sizes, bold and italic are kept where the PDF has them. Pictures, tables and the page layout are not carried over, and a scanned PDF (pictures of pages) has no text to take.
 
 **Pages documents** (`.pages`) are read by Convert itself, so they convert on a Mac without Pages, and on Windows and Linux too. You get the document's text with its headings, in any of the document formats. Pictures, tables, fonts and the page layout are not carried over; for a copy that looks like the original, export it from Pages. Documents with a password, and ones from Pages ’09 or earlier, can't be read.
+
+**Icons** (ICO for Windows programs and website favicons, ICNS for Mac apps) hold one picture at several sizes: 16, 32, 48 and 256 px in an ICO, and 16 up to 1024 px in an ICNS. Convert centres your picture on a transparent square (it's padded, never cropped or stretched) and scales it to each of them. A size bigger than the picture is left out instead of being blown up, so start from 256 px or more for a full ICO and 1024 px for a full ICNS. An SVG has every size.
 
 **Fonts** are converted without loss: a web font and a desktop font hold the same data in a different wrapper, and Convert only changes the wrapper. A font taken out of a WOFF or WOFF2 file comes out as `.ttf` or `.otf`, whichever it was made from, and a collection (`.ttc`) becomes a folder with one file per font. Convert doesn't turn a TTF into a true OTF or back (that would mean redrawing every letter). Check a font's license before putting it on a website.
 
@@ -177,7 +179,7 @@ The Finder menu item is a tiny Automator Quick Action (`~/Library/Services/Conve
 | `Sources/Convert/Converter.swift`, `Process.swift` | Runs one conversion; external tools, Stop, where output goes |
 | `Sources/Convert/Output.swift` | Writes each result under a hidden working name and gives it its real name only when it's finished, so nothing is ever replaced |
 | `Sources/Convert/FFmpeg.swift` | ffmpeg arguments for each audio/video format |
-| `Sources/Convert/ImageConv.swift`, `SVG.swift` | Image conversion; SVG drawings |
+| `Sources/Convert/ImageConv.swift`, `SVG.swift`, `Icon.swift` | Image conversion; SVG drawings; ICO and ICNS icons |
 | `Sources/Convert/DocConv.swift`, `PDFText.swift` | Document conversion, document → PDF, PDF → images/text/Word |
 | `Sources/Convert/Pages.swift` | Reads the text and headings out of a Pages document |
 | `Sources/Convert/FontConv.swift`, `SFNT.swift`, `WOFF.swift`, `WOFF2.swift` | Font conversion: TrueType/OpenType files, and the two web font wrappers |

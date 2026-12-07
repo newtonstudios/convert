@@ -88,12 +88,12 @@ public sealed class ToolsTests : IDisposable
     [Fact]
     public void OfferedFormatsAreTheMacsMinusWhatThisPcCantWrite()
     {
-        // The Mac's list at 0.4.0 (Sources/Convert/Formats.swift), in its order.
+        // The Mac's list (Sources/Convert/Formats.swift), in its order.
         string[] mac =
         [
             "mp4-h264", "mp4-hevc", "mov-prores", "webm", "mkv", "mp4-av1", "gif",
             "mp3", "m4a", "he-aac", "wav", "aiff", "flac", "alac", "opus", "ogg", "wma", "ac3", "wv", "mp2",
-            "jpg", "png", "heic", "avif", "webp", "tiff", "gif-img", "bmp", "pdf-img",
+            "jpg", "png", "heic", "avif", "webp", "tiff", "gif-img", "bmp", "ico", "icns", "pdf-img",
             "pdf-doc", "docx", "doc", "odt", "rtf", "txt", "html",
             "pdf-png", "pdf-jpg", "pdf-docx", "pdf-odt", "pdf-rtf", "pdf-txt",
             "font-woff2", "font-woff", "font-desktop",

@@ -200,7 +200,8 @@ enum Pages {
                 NSAttributedString(
                     string: paragraph.text + "\n",
                     attributes: [
-                        .font: paragraph.level > 0 ? NSFont.boldSystemFont(ofSize: size) : NSFont.systemFont(ofSize: size),
+                        .font: paragraph.level > 0
+                            ? NSFont.boldSystemFont(ofSize: size) : NSFont.systemFont(ofSize: size),
                         .paragraphStyle: spacing,
                     ]))
         }

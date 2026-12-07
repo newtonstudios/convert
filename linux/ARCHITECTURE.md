@@ -33,7 +33,8 @@ There is no build step and no dependency: it is a Python package that runs where
 | `tools.py` | `Process.swift`, `Tools.cs` | Finding the tools, asking what they can do, running one, Stop |
 | `paths.py` | `Paths.swift` | Output names, the Downloads fallback, temp folders |
 | `media.py` | `FFmpeg.swift` | ffmpeg arguments, and which GPU encoder works |
-| `images.py` | `ImageConv.swift` | Images, through ImageMagick (decoder named, own policy in `magick/`); SVG through `rsvg-convert` |
+| `images.py` | `ImageConv.swift`, `Icon.swift` | Images, through ImageMagick (decoder named, own policy in `magick/`); SVG through `rsvg-convert`; which sizes an icon holds |
+| `icns.py` | `Icon.swift` | The ICNS container around the PNGs ImageMagick makes for each size |
 | `docs.py`, `markdown.py` | `DocConv.swift`, `Markdown.swift` | Documents: LibreOffice, browser printing, Markdown → HTML |
 | `pages.py` | `Pages.swift` | Pages documents: their text and headings, read from the `.iwa` files, as an HTML page |
 | `htmlclean.py` | `DocBrowser.cs` (`CleanScript`) | HTML made safe to print or hand to LibreOffice |
@@ -69,7 +70,7 @@ the alternative -- Pillow, PyMuPDF, python-docx, and their native wheels -- is d
 and keep current, which this project doesn't do. A distribution's tools are already installed, already
 updated, and already trusted by the person running them. Where that isn't true the format is hidden.
 
-The three exceptions are deliberate:
+The four exceptions are deliberate:
 
 - **Markdown → HTML** (`markdown.py`) is Convert's own, so Markdown → PDF, HTML and text need nothing
   installed, and the output is the same on every machine.
@@ -82,6 +83,9 @@ The three exceptions are deliberate:
   stepped over, so the result is text and headings only. Every length is checked against what is
   really there, and nothing unpacks past 256 MiB. The paragraphs become an HTML page of Convert's own,
   which the document conversions take like any HTML file.
+- **ICNS** (`icns.py`) is packed by Convert, because ImageMagick reads it but can't write it. It is a
+  list of PNGs with a type and a length each, in the slots and order of the Mac's `Icon.swift`;
+  ImageMagick still makes every PNG.
 
 ## Caching
 

@@ -305,6 +305,26 @@ for name in sample.mp4 stream.ts sample.wav sample.png sample.md sample.txt scri
   done
 done
 
+# --- Icons ----------------------------------------------------------------------------
+# An icon is the format that was asked for, and macOS can read every picture in it back.
+
+icon_check() {  # icon_check <sample> <target> <first bytes as hex>
+  local sample="$1" target="$2" dir="$RUNS/$1-$2" label="$2:bytes" f head
+  [[ -d "$dir" ]] || return 0   # the conversion itself already failed or was skipped above
+  f="$(find "$dir" -type f -size +0 -name "*.$target" | head -1)"
+  [[ -n "$f" ]] || return 0
+  head="$(head -c 4 "$f" | xxd -p)"
+  if [[ "$head" != "$3" ]]; then
+    fail "$label" "$sample" "not the format asked for: starts with $head"
+  elif ! sips -g pixelWidth "$f" >/dev/null 2>&1; then
+    fail "$label" "$sample" "macOS can't read the icon back"
+  else
+    pass "$label" "$sample" "starts with $3 and reads back"
+  fi
+}
+icon_check sample.png ico 00000100
+icon_check sample.png icns 69636e73   # icns
+
 # --- Pages documents ------------------------------------------------------------------
 # The text of the Pages document arrives, umlauts and all.
 

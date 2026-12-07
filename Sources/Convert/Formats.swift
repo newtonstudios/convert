@@ -171,6 +171,8 @@ enum Targets {
                     ("tiff", "TIFF", "tiff"),
                     ("gif-img", "GIF", "gif"),
                     ("bmp", "BMP", "bmp"),
+                    ("ico", "ICO (icon, favicon)", "ico"),
+                    ("icns", "ICNS (Mac icon)", "icns"),
                     ("pdf-img", "PDF", "pdf"),
                 ])
             + t(
@@ -242,6 +244,8 @@ extension Target {
     var isLosslessAudio: Bool { ["wav", "aiff", "flac", "alac", "wv"].contains(id) }
     var isLossyImage: Bool { ["jpg", "heic", "avif", "webp"].contains(id) }
     var hasHardwareOption: Bool { ["mp4-h264", "mp4-hevc", "mov-prores", "mkv"].contains(id) }
+    /// An icon file has its own fixed sizes, so there's no size or quality to choose.
+    var isIcon: Bool { ["ico", "icns"].contains(id) }
 
     var bitrateOptions: [Int] {
         switch id {
@@ -280,7 +284,7 @@ extension Target {
     var isPDFText: Bool { ["pdf-txt", "pdf-docx", "pdf-odt", "pdf-rtf", "pdf-md"].contains(id) }
 
     /// Whether the panel has anything to show under "Advanced" for this format.
-    var hasSettings: Bool { !(group == .document && id != "pdf-doc") && !isPDFText && group != .font }
+    var hasSettings: Bool { !(group == .document && id != "pdf-doc") && !isPDFText && group != .font && !isIcon }
 }
 
 struct ConvSettings: Codable, Equatable {

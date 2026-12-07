@@ -17,7 +17,10 @@ the same in spirit:
 * every conversion runs under memory, map and disk ceilings, so a small file
   claiming to be an enormous picture is refused instead of eating the machine;
 * HEIC, AVIF, WebP and PDF are only offered when this ImageMagick can really
-  write them -- asked by writing one, see ``tools.magick_writes``.
+  write them -- asked by writing one, see ``tools.magick_writes``;
+* an icon (ICO, ICNS) is the picture at several fixed sizes, each made by
+  ImageMagick; the ICNS container around them is written by Convert
+  (``icns.py``), because ImageMagick can't.
 """
 
 from __future__ import annotations
@@ -25,8 +28,9 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import struct
 
-from . import kinds, paths, tools
+from . import icns, kinds, paths, tools
 from .errors import ConvertError
 
 # A photo's EXIF is part of the photo; a converted file keeps it. What is
@@ -127,8 +131,12 @@ def check_svg(data):
                                "Convert won't open it" % match.group(2)[:60])
 
 
-def _render_svg(staged, work, runner):
-    """Draw an SVG as a PNG with rsvg-convert, keeping its transparency."""
+def _render_svg(staged, work, runner, longest=0):
+    """Draw an SVG as a PNG with rsvg-convert, keeping its transparency.
+
+    ``longest`` draws it with its longer side that many pixels; 0 draws it at
+    the size it gives itself.
+    """
     rsvg = tools.find("rsvg-convert")
     if not rsvg:
         raise ConvertError("Converting SVG needs rsvg-convert. Install it with your package "
@@ -142,7 +150,13 @@ def _render_svg(staged, work, runner):
     source = os.path.join(alone, "input.svg")
     os.replace(staged, source)
     out = os.path.join(work, "rendered.png")
-    tools.run([rsvg, "-f", "png", "-o", out, source], runner=runner, timeout=120, check=True)
+    size = []
+    if longest > 0:
+        # Fitted into a square, keeping its shape: the longer side ends up
+        # `longest` pixels. Every rsvg-convert has these three, old C and Rust.
+        size = ["-w", str(longest), "-h", str(longest), "-a"]
+    tools.run([rsvg] + size + ["-f", "png", "-o", out, source], runner=runner, timeout=120,
+              check=True)
     if not os.path.exists(out) or os.path.getsize(out) == 0:
         raise ConvertError("Couldn't draw this SVG")
     return out
@@ -165,14 +179,19 @@ def convert(input_path, target, settings, runner, progress):
         # Decided from the copy, so what is checked is what gets converted.
         decoder = decoder_for(source_ext, kinds.header(staged))
         if decoder == "SVG":
-            staged = _render_svg(staged, work, runner)
+            # A drawing has no pixels of its own, so for an icon it is drawn
+            # as big as the biggest size an icon holds, and every size is there.
+            drawn = ICON_SIZES["icns"][-1] if target.is_icon else 0
+            staged = _render_svg(staged, work, runner, longest=drawn)
             decoder = "PNG"
         runner.check()
 
         out = os.path.join(work, "output." + target.ext)
         quality = int(round(max(0.0, min(1.0, settings.imageQuality)) * 100))
 
-        if target.id == "webp" and tools.find("cwebp"):
+        if target.is_icon:
+            _icon(staged, decoder, out, target, work, runner)
+        elif target.id == "webp" and tools.find("cwebp"):
             _cwebp(staged, decoder, out, quality, runner)
         else:
             _magick(staged, decoder, out, target, settings, quality)
@@ -250,3 +269,98 @@ def _magick(staged, decoder, out, target, settings, quality):
 def _keeps_animation(target):
     """A GIF stays a GIF: keeping every frame is the point of the format."""
     return target.id == "gif-img"
+
+
+# ── Icons ────────────────────────────────────────────────────────────────
+
+# The sizes each icon format holds, in pixels, from Icon.swift.
+ICON_SIZES = {
+    "ico": (16, 32, 48, 256),
+    "icns": (16, 32, 64, 128, 256, 512, 1024),
+}
+
+
+def icon_sizes(target_id, longest):
+    """The sizes that go into the icon for a picture whose longer side is ``longest``.
+
+    A size bigger than the picture is left out, so nothing is blown up; a
+    picture smaller than the smallest size still gets that one.
+    """
+    every = ICON_SIZES[target_id]
+    fitting = [size for size in every if size <= longest]
+    return fitting or [every[0]]
+
+
+def png_size(path):
+    """A PNG's (width, height), from its header."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(24)
+    except OSError:
+        head = b""
+    if len(head) < 24 or head[:8] != b"\x89PNG\r\n\x1a\n" or head[12:16] != b"IHDR":
+        raise ConvertError("Couldn't convert this image")
+    return struct.unpack(">II", head[16:24])
+
+
+def _icon(staged, decoder, out, target, work, runner):
+    """An ICO or ICNS: the picture centred on a transparent square at each size.
+
+    Never cropped or stretched. Each size is scaled from the full picture, not
+    from the size above it, with ImageMagick's own filter for shrinking.
+    Neither the maximum size nor the quality setting applies: an icon's sizes
+    are the format's.
+    """
+    image = tools.magick()
+    if not image:
+        raise ConvertError("ImageMagick isn't installed. Install it with your package "
+                           "manager (for example: sudo apt install imagemagick)")
+    env = tools.magick_env()
+
+    # First the picture upright, as plain 8-bit RGBA. ImageMagick only turns a
+    # photo by its EXIF orientation when asked, and an icon has nowhere to keep
+    # the tag. Being a PNG also matters to the ICO writer, which stores the
+    # 256 px size as PNG only for a picture that came from one. It is read once
+    # more, so it is compressed for speed, not size.
+    full = os.path.join(work, "full.png")
+    _run_magick([image] + CEILINGS + [_source(staged, decoder), "-auto-orient", "-strip",
+                                      "-define", "png:compression-level=1", "PNG32:" + full],
+                runner, env)
+    sizes = icon_sizes(target.id, max(png_size(full)))
+
+    pngs = {}
+    args = [image] + CEILINGS + ["PNG:" + full, "-strip", "-background", "none",
+                                 "-gravity", "center"]
+    # Largest first, the order the Mac writes an ICO in.
+    for size in sorted(sizes, reverse=True):
+        box = "%dx%d" % (size, size)
+        args += ["(", "-clone", "0", "-resize", box, "-extent", box]
+        if target.id == "icns":
+            pngs[size] = os.path.join(work, "icon-%d.png" % size)
+            args += ["-write", "PNG32:" + pngs[size], "+delete"]
+        args.append(")")
+    if target.id == "icns":
+        # Every size was written on the way; the picture itself goes nowhere.
+        args.append("null:")
+    else:
+        args += ["-delete", "0", out]
+    _run_magick(args, runner, env)
+
+    if target.id == "icns":
+        data = {}
+        for size, path in pngs.items():
+            try:
+                with open(path, "rb") as f:
+                    data[size] = f.read()
+            except OSError:
+                raise ConvertError("Couldn't convert this image: ImageMagick wrote no %d px size"
+                                   % size)
+        with open(out, "wb") as f:
+            f.write(icns.pack(data))
+
+
+def _run_magick(args, runner, env):
+    code, _, err = tools.run(args, runner=runner, env=env)
+    if code != 0:
+        raise ConvertError("Couldn't convert this image: %s"
+                           % (tools.last_line(err) or "ImageMagick failed"))

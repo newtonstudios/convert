@@ -24,9 +24,9 @@
   fallback folder instead.
 
   Font samples are copies of fonts that come with Windows; nothing is committed. Converted fonts are
-  also checked for the right first bytes. The one committed sample is a Pages document
-  (Tests\Fixtures\sample.pages at the top of the repository, written by Pages); its HTML output, and
-  its text output where LibreOffice is installed, are checked for its text.
+  also checked for the right first bytes, and so are icons (ICO, ICNS). The one committed sample is a
+  Pages document (Tests\Fixtures\sample.pages at the top of the repository, written by Pages); its
+  HTML output, and its text output where LibreOffice is installed, are checked for its text.
 
   Formats with a hardware encoder (H.264, HEVC, MKV; ProRes has none on Windows) also run with
   hardware encoding off. On a machine without a GPU encoder (e.g. GitHub's Windows runners) the
@@ -543,6 +543,25 @@ foreach ($sample in "sample.ttf", "sample.ttc", "sample.woff", "sample.woff2") {
     Test-FontBytes $sample "font-woff" @("774f4646")                           # wOFF
     Test-FontBytes $sample "font-desktop" @("00010000", "4f54544f", "74727565")  # TrueType, OTTO, true
 }
+
+# --- Icons -----------------------------------------------------------------------------------
+# An icon is the format that was asked for.
+
+function Test-IconBytes([string]$Sample, [string]$Target, [string]$Head) {
+    $dir = Join-Path $Runs "$Sample-$Target"
+    $label = "${Target}:bytes"
+    if (-not (Test-Path -LiteralPath $dir)) { return }   # skipped
+    $files = @(Get-Outputs $dir (Join-Path $dir $Sample))
+    if ($files.Count -eq 0) { return }   # the conversion itself failed, and says so above
+    $got = Get-Head $files[0].FullName
+    if ($got -ne $Head) {
+        Fail $label $Sample "not the format asked for: starts with $got"
+    } else {
+        Pass $label $Sample "starts with $Head"
+    }
+}
+Test-IconBytes "sample.png" "ico" "00000100"
+Test-IconBytes "sample.png" "icns" "69636e73"   # icns
 
 # --- Pages -----------------------------------------------------------------------------------
 # Convert reads a Pages document itself, so its text has to arrive, accents and all. HTML needs
