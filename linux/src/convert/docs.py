@@ -16,6 +16,8 @@ None of those exist here, so the work is split by what each format needs:
 * **A PDF's text to Word / ODT / RTF** -- Convert writes those files itself
   (``docwrite``), because the point of "text only" is the paragraphs, not a
   layout a converter would try to rebuild.
+* **Pages** -- Convert reads the text and headings itself (``pages``) and
+  makes an HTML page of them, which goes on like any other HTML file.
 """
 
 from __future__ import annotations
@@ -26,7 +28,7 @@ import re
 import shutil
 import urllib.parse
 
-from . import htmlclean, markdown, paths, tools
+from . import htmlclean, markdown, pages, paths, tools
 from .errors import ConvertError
 
 OFFICE = "soffice"
@@ -62,7 +64,9 @@ def convert(input_path, target, settings, runner, progress):
             raise ConvertError("Couldn't read the file: %s" % (e.strerror or e))
         runner.check()
 
-        if target.id == "pdf-doc":
+        if ext == "pages":
+            produced = _from_pages(staged, input_path, target, settings, work, runner)
+        elif target.id == "pdf-doc":
             produced = _to_pdf(staged, ext, input_path, settings, work, runner)
         elif target.id in ("docx", "doc", "odt", "rtf"):
             produced = _to_office(staged, ext, target.ext, work, runner)
@@ -313,6 +317,45 @@ def _to_text(staged, ext, work, runner):
             f.write(text)
         return out
     return office_convert(staged, "txt", work, runner)
+
+
+# ── From Pages ───────────────────────────────────────────────────────────
+
+
+def _from_pages(staged, original, target, settings, work, runner):
+    """A Pages document: its text as an HTML page, then the way HTML goes.
+
+    The page is Convert's own and escaped (``pages.to_html``), so unlike an
+    HTML file it needs no cleaning, and HTML and text are written straight
+    from it rather than through LibreOffice.
+    """
+    paragraphs = pages.paragraphs(staged)
+    runner.check()
+    if target.id == "txt":
+        out = os.path.join(work, "out.txt")
+        with open(out, "w", encoding="utf-8") as f:
+            f.write(pages.to_text(paragraphs))
+        return out
+    page = pages.to_html(paragraphs, paths.stem(original), settings.paperA4)
+    if target.id == "html":
+        out = os.path.join(work, "out.html")
+        with open(out, "w", encoding="utf-8") as f:
+            f.write(page)
+        return out
+    # In a folder of its own, so the file LibreOffice writes next to the others
+    # (``document.<ext>``) can never be this one.
+    folder = os.path.join(work, "feed")
+    os.makedirs(folder, exist_ok=True)
+    feed = os.path.join(folder, "document.html")
+    with open(feed, "w", encoding="utf-8") as f:
+        f.write(page)
+    if target.id == "pdf-doc":
+        if tools.find("chrome"):
+            return _print_to_pdf(feed, work, runner)
+        return office_convert(feed, "pdf", work, runner)
+    if target.id in ("docx", "doc", "odt", "rtf"):
+        return office_convert(feed, target.ext, work, runner)
+    raise ConvertError("Unsupported target")
 
 
 # ── HTML's words ─────────────────────────────────────────────────────────

@@ -18,7 +18,8 @@ SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 
 sys.path.insert(0, SRC)
 
 from convert import (  # noqa: E402
-    cli, core, docs, docwrite, formats, htmlclean, images, kinds, markdown, paths, tools,
+    cli, core, docs, docwrite, formats, htmlclean, images, kinds, markdown, pages, paths, tools,
+    ui,
 )
 from convert.errors import ConvertError  # noqa: E402
 
@@ -621,6 +622,309 @@ class TestHtmlCleaning(unittest.TestCase):
         with open(feed, encoding="utf-8") as f:
             self.assertNotIn("<script", f.read().lower())
 
+
+
+# ── Pages ────────────────────────────────────────────────────────────────
+
+# The real document every platform's tests read, at the top of the repository.
+SAMPLE_PAGES = os.path.join(os.path.dirname(os.path.dirname(SRC)), "Tests", "Fixtures",
+                            "sample.pages")
+SAMPLE_TEXT = [
+    "Convert sample",
+    "This document was written in Pages. It has a heading, a paragraph with some bold words, "
+    "and a second paragraph.",
+    "Grüße aus Zürich: äöü, “quotes”, "
+    "and an emoji-free last line.",
+]
+
+
+def varint(n):
+    out = bytearray()
+    while True:
+        byte = n & 0x7F
+        n >>= 7
+        if not n:
+            out.append(byte)
+            return bytes(out)
+        out.append(byte | 0x80)
+
+
+def number(field, value):
+    return varint(field << 3) + varint(value)
+
+
+def blob(field, data):
+    if isinstance(data, str):
+        data = data.encode("utf-8")
+    return varint(field << 3 | 2) + varint(len(data)) + data
+
+
+def iwa_object(id, *messages):
+    """One object of an index: a header listing its messages, then the messages."""
+    header = number(1, id) + b"".join(blob(2, number(1, type) + number(3, len(data)))
+                                      for type, data in messages)
+    return varint(len(header)) + header + b"".join(data for _, data in messages)
+
+
+def storage(kind, text, runs=(), type=2001):
+    """A text storage; ``runs`` is [(UTF-16 start, style id)]."""
+    table = b"".join(blob(1, number(1, start) + blob(2, number(1, style))) for start, style in runs)
+    return (type, number(1, kind) + blob(3, text) + blob(5, table))
+
+
+def paragraph_style(identifier=None, name=None, parent=None):
+    base = b""
+    if name is not None:
+        base += blob(1, name)
+    if identifier is not None:
+        base += blob(2, identifier)
+    if parent is not None:
+        base += blob(3, number(1, parent))
+    return (2022, blob(1, base))
+
+
+def snappy_literals(data):
+    """Snappy with nothing but literals: valid, if not small."""
+    out = varint(len(data))
+    for i in range(0, len(data), 1 << 16):
+        piece = data[i:i + (1 << 16)]
+        n = len(piece) - 1
+        if n < 60:
+            out += bytes([n << 2])
+        elif n < 256:
+            out += bytes([60 << 2, n])
+        else:
+            out += bytes([61 << 2]) + n.to_bytes(2, "little")
+        out += piece
+    return out
+
+
+def iwa(index):
+    """An .iwa file: the index as chunks of a zero byte, a length and Snappy data."""
+    out = b""
+    for i in range(0, len(index), 50000):
+        packed = snappy_literals(index[i:i + 50000])
+        out += b"\x00" + len(packed).to_bytes(3, "little") + packed
+    return out
+
+
+def u16(text):
+    return len(text.encode("utf-16-le")) // 2
+
+
+class TestPagesReading(TempFolderTest):
+    """Pages documents are read by Convert itself: the text and the headings."""
+
+    def pages_file(self, name, entries):
+        path = self.path(name)
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+            for entry, data in entries:
+                z.writestr(entry, data)
+        return path
+
+    def test_the_sample_document(self):
+        found = pages.paragraphs(SAMPLE_PAGES)
+        self.assertEqual([p.text for p in found], SAMPLE_TEXT)
+        self.assertEqual([p.level for p in found], [0, 0, 0])
+
+    def test_headings_and_the_order_of_the_storages(self):
+        # The emoji is two UTF-16 units: counted any other way, "Sub part"
+        # would start one unit early and lose its heading.
+        body = ("My title\nIntro text\n\U0001F600 emoji line\nSub part\nVaried\n\n\n\n"
+                "End of it￼\n")
+        at = lambda line: u16(body[:body.index(line)])  # noqa: E731
+        runs = [(0, 10), (at("Intro"), 14), (at("\U0001F600"), 14), (at("Sub part"), 11),
+                (at("Varied"), 13), (at("End"), 14)]
+        index = b"".join([
+            iwa_object(1, storage(2, "A footnote")),
+            iwa_object(2, storage(1, "Page header")),
+            iwa_object(3, storage(3, "  In a box  ", type=2005), storage(5, "A cell")),
+            iwa_object(4, storage(0, body, runs)),
+            iwa_object(10, paragraph_style("text-0-paragraphstyle-Title", "Titel")),
+            iwa_object(11, paragraph_style("text-11-paragraphstyle-Heading 2", "Überschrift 2")),
+            iwa_object(12, paragraph_style(None, "Heading")),
+            iwa_object(13, paragraph_style(None, None, parent=12)),
+            iwa_object(14, paragraph_style("text-0-paragraphstyle-Body", "Body")),
+        ])
+        self.assertEqual(pages.paragraphs_in_index(index), [
+            ("My title", 1), ("Intro text", 0), ("\U0001F600 emoji line", 0), ("Sub part", 2),
+            ("Varied", 1), ("", 0), ("End of it", 0), ("In a box", 0), ("A footnote", 0),
+        ])
+
+    def test_heading_levels(self):
+        self.assertEqual(pages.heading_level("text-0-paragraphstyle-Title"), 1)
+        self.assertEqual(pages.heading_level("Heading"), 1)
+        self.assertEqual(pages.heading_level("text-11-paragraphstyle-Heading 1"), 1)
+        self.assertEqual(pages.heading_level("Heading 2"), 2)
+        self.assertEqual(pages.heading_level("Heading 3"), 3)
+        self.assertEqual(pages.heading_level("Heading 6"), 3)
+        self.assertEqual(pages.heading_level("Heading 0"), 0)
+        self.assertEqual(pages.heading_level("text-0-paragraphstyle-Body"), 0)
+        self.assertEqual(pages.heading_level("Headings"), 0)
+
+    def test_split_tidies_the_empty_paragraphs(self):
+        self.assertEqual(pages.split("\n\nA\r\x0c\x0cB\x0bC﻿\n\n", []),
+                         [("A", 0), ("", 0), ("B C", 0)])
+        # An empty paragraph is never a heading.
+        self.assertEqual(pages.split("A\n \nB", [(0, 1)]), [("A", 1), ("", 0), ("B", 1)])
+
+    def test_the_index_is_every_iwa_entry_in_order(self):
+        index = iwa_object(1, storage(0, "Hello\nThere"))
+        path = self.pages_file("doc.pages", [
+            ("preview.jpg", b"\xff\xd8\xff"),
+            ("Index/Document.iwa", iwa(index[:5])),
+            ("Index/Tables/DataList.iwa", iwa(index[5:])),
+        ])
+        self.assertEqual(pages.paragraphs(path), [("Hello", 0), ("There", 0)])
+
+    def test_a_document_with_no_text_says_so(self):
+        path = self.pages_file("empty.pages",
+                               [("Index/Document.iwa", iwa(iwa_object(1, storage(0, ""))))])
+        with self.assertRaises(ConvertError) as caught:
+            pages.paragraphs(path)
+        self.assertEqual(str(caught.exception), "This Pages document has no text Convert can read")
+
+    def test_password_old_and_not_a_zip(self):
+        locked = self.pages_file("locked.pages", [("Index/Document.iwa", b"\x01encrypted")])
+        with self.assertRaises(ConvertError) as caught:
+            pages.paragraphs(locked)
+        self.assertEqual(str(caught.exception), "This Pages document is protected with a password")
+
+        old = self.pages_file("old.pages", [("index.xml.gz", b"x"), ("QuickLook/Preview.pdf", b"x")])
+        with self.assertRaises(ConvertError) as caught:
+            pages.paragraphs(old)
+        self.assertIn("It may be from Pages ’09 or earlier", str(caught.exception))
+
+        with open(SAMPLE_PAGES, "rb") as f:
+            cut = f.read()[:300]
+        for name, data in (("text.pages", b"just words"), ("cut.pages", cut)):
+            with self.assertRaises(ConvertError) as caught:
+                pages.paragraphs(write(self.dir, name, data))
+            self.assertEqual(str(caught.exception), "Couldn't read this Pages document")
+
+    def test_declared_sizes_over_the_ceiling_are_refused_before_reading(self):
+        path = self.pages_file("big.pages", [("Index/Document.iwa", b"\x00" * 3000),
+                                             ("Index/Other.iwa", b"\x00" * 3000)])
+        self.addCleanup(setattr, pages, "MAXIMUM_UNPACKED", pages.MAXIMUM_UNPACKED)
+        pages.MAXIMUM_UNPACKED = 4096
+        with self.assertRaises(ConvertError) as caught:
+            pages.paragraphs(path)
+        self.assertEqual(str(caught.exception), "This Pages document is too big to convert")
+
+
+class TestPagesFormat(unittest.TestCase):
+    """Snappy and the message walk: right where they're right, a clean refusal everywhere else."""
+
+    def chunk(self, snappy):
+        return b"\x00" + len(snappy).to_bytes(3, "little") + bytes(snappy)
+
+    def unpack(self, snappy):
+        return pages.unpack(self.chunk(snappy))
+
+    def refused(self, call, argument):
+        with self.assertRaises(ConvertError, msg=repr(argument)):
+            call(argument)
+
+    def test_back_references(self):
+        self.assertEqual(self.unpack(b"\x0a\x00\x61\x15\x01"), b"a" * 10)  # runs into itself
+        self.assertEqual(self.unpack(b"\x08\x0cabcd\x01\x04"), b"abcdabcd")  # one-byte offset
+        self.assertEqual(self.unpack(b"\x08\x0cabcd\x0e\x04\x00"), b"abcdabcd")  # two-byte offset
+        self.assertEqual(self.unpack(b"\x09\x08abc\x17\x03\x00\x00\x00"), b"abcabcabc")  # four
+        data = bytes(range(256)) * 3
+        self.assertEqual(self.unpack(snappy_literals(data)), data)  # long literals
+        self.assertEqual(pages.unpack(self.chunk(b"\x01\x00x") + self.chunk(b"\x01\x00y")), b"xy")
+
+    def test_malformed_snappy_is_refused(self):
+        self.refused(pages.unpack, b"\x00\x0a\x00\x00\x05\x10hello")      # chunk cut off
+        self.refused(pages.unpack, self.chunk(b"\x01\x00x") + b"\x01")    # a chunk without its zero
+        self.refused(pages.unpack, b"\x00\x01")                           # chunk header cut off
+        self.refused(self.unpack, b"\x05\x01\x05")                        # offset before the start
+        self.refused(self.unpack, b"\x05\x00a\x01\x00")                   # offset 0
+        self.refused(self.unpack, b"\x02\x00a\x01\x01")                   # copy past the length
+        self.refused(self.unpack, b"\x02\x08abc")                         # literal past the length
+        self.refused(self.unpack, b"\x05\x10abc")                         # literal past the end
+        self.refused(self.unpack, b"\x03\x00a")                           # shorter than it said
+        self.refused(self.unpack, b"\x05\xf0")                            # long literal, no length
+        self.refused(self.unpack, b"\x05\x00a\x0e\x01")                   # two-byte offset cut off
+        self.refused(self.unpack, b"\x80\x80")                            # length cut off
+
+    def test_a_length_over_the_ceiling_is_refused_before_unpacking(self):
+        with self.assertRaises(ConvertError) as caught:
+            self.unpack(varint(1 << 30) + b"\x00a")
+        self.assertEqual(str(caught.exception), "This Pages document is too big to convert")
+        with self.assertRaises(ConvertError):
+            pages.unpack(self.chunk(b"\x0a\x00a\x15\x01"), 9)
+
+    def test_malformed_messages_are_refused(self):
+        good = iwa_object(1, storage(0, "text"))
+        self.assertEqual(pages.paragraphs_in_index(good), [("text", 0)])
+        self.refused(pages.paragraphs_in_index, good[:-1])                           # message past the end
+        self.refused(pages.paragraphs_in_index, b"\x7f" + good[1:])                  # header past the end
+        self.refused(pages.paragraphs_in_index, iwa_object(1, (2001, b"\x0b")))      # wire type 3
+        self.refused(pages.paragraphs_in_index, iwa_object(1, (2001, b"\x1a\x05ab")))  # field past the end
+        self.refused(pages.paragraphs_in_index, iwa_object(1, (2001, b"\x08\xff")))  # number cut off
+        self.refused(pages.paragraphs_in_index, iwa_object(1, (2001, b"\x09\x00")))  # 8 bytes cut off
+        self.refused(pages.paragraphs_in_index, b"\xff" * 11)                        # number too long
+        # A message nobody reads is stepped over, whatever is in it.
+        self.assertEqual(pages.paragraphs_in_index(iwa_object(1, (9999, b"\x0b\xff"))), [])
+
+
+class TestPagesConversion(TempFolderTest):
+    def test_the_page_is_escaped_and_self_contained(self):
+        found = [("A <b> & c", 0), ("Head & <i>", 1), ("", 0), ("Sub", 2), ("x", 3)]
+        page = pages.to_html([pages.Paragraph(*p) for p in found], "R&D <draft>")
+        self.assertIn("<p>A &lt;b&gt; &amp; c</p>", page)
+        self.assertIn("<h1>Head &amp; &lt;i&gt;</h1>", page)
+        self.assertIn("<h2>Sub</h2>", page)
+        self.assertIn("<h3>x</h3>", page)
+        self.assertIn("<title>R&amp;D &lt;draft&gt;</title>", page)
+        self.assertIn('<meta charset="utf-8">', page)
+        for loads in ("src=", "href=", "url(", "http", "<script", "<link", "@import"):
+            self.assertNotIn(loads, page.lower())
+
+    def test_text_is_one_paragraph_per_line(self):
+        self.assertEqual(pages.to_text([pages.Paragraph("A", 1), pages.Paragraph("", 0),
+                                        pages.Paragraph("B", 0)]), "A\n\nB\n")
+
+    def test_pages_is_a_document_with_html_and_text_always_offered(self):
+        sample = self.path("report.pages")
+        shutil.copyfile(SAMPLE_PAGES, sample)
+        self.assertEqual(kinds.kind_of(sample), kinds.DOCUMENT)
+        kinds.verify(sample, kinds.DOCUMENT)  # a zip inside, which a document may be
+        offered = {t.id for t in formats.offered_for(sample)}
+        self.assertTrue({"html", "txt"} <= offered)
+        for id in ("docx", "doc", "odt", "rtf"):
+            self.assertEqual(id in offered, tools.has("soffice"))
+        self.assertEqual("pdf-doc" in offered, tools.has("soffice") or tools.has("chrome"))
+
+    def test_to_text_and_html_next_to_the_original(self):
+        sample = self.path("report [1].pages")
+        shutil.copyfile(SAMPLE_PAGES, sample)
+        written = core.convert(sample, "txt")
+        self.assertEqual(written, [self.path("report [1].txt")])
+        with open(written[0], encoding="utf-8") as f:
+            self.assertEqual(f.read(), "\n".join(SAMPLE_TEXT) + "\n")
+        written = core.convert(sample, "html")
+        self.assertEqual(written, [self.path("report [1].html")])
+        with open(written[0], encoding="utf-8") as f:
+            page = f.read()
+        self.assertIn("<title>report [1]</title>", page)
+        self.assertIn("<p>%s</p>" % SAMPLE_TEXT[2], page)
+        self.assertEqual(sorted(os.listdir(self.dir)),
+                         ["report [1].html", "report [1].pages", "report [1].txt"])
+
+    def test_a_broken_document_leaves_nothing_behind(self):
+        broken = write(self.dir, "broken.pages", b"PK\x03\x04 not really")
+        with self.assertRaises(ConvertError) as caught:
+            core.convert(broken, "txt")
+        self.assertEqual(str(caught.exception), "Couldn't read this Pages document")
+        self.assertEqual(os.listdir(self.dir), ["broken.pages"])
+
+    def test_the_picker_says_what_a_pages_document_becomes(self):
+        self.assertEqual(ui.note_for(["/a/b.docx"]), "")
+        self.assertEqual(ui.note_for(["/a/b.docx", "/a/Report.PAGES"]),
+                         "Pages documents are converted as text and headings, "
+                         "without pictures, tables or layout.")
 
 if __name__ == "__main__":
     unittest.main()

@@ -37,7 +37,8 @@ EXTENSIONS = {
         "erf", "3fr", "svg",
     ],
     PDF: ["pdf"],
-    DOCUMENT: ["docx", "doc", "odt", "rtf", "txt", "text", "md", "markdown", "html", "htm"],
+    # A .pages file is a zip archive, which format_of already lets pass as a document.
+    DOCUMENT: ["docx", "doc", "odt", "rtf", "txt", "text", "md", "markdown", "html", "htm", "pages"],
     FONT: ["ttf", "otf", "ttc", "otc", "woff", "woff2"],
 }
 

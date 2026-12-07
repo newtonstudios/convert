@@ -84,7 +84,7 @@ printf '%s\n' \
   'Categories=Utility;FileTools;' \
   'Keywords=convert;transcode;compress;pdf;image;audio;video;' \
   'StartupNotify=false' \
-  'MimeType=image/*;audio/*;video/*;font/*;text/*;application/pdf;application/rtf;application/msword;application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.oasis.opendocument.text;application/x-font-ttf;application/x-font-otf;application/x-font-woff;' \
+  'MimeType=image/*;audio/*;video/*;font/*;text/*;application/pdf;application/rtf;application/msword;application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.oasis.opendocument.text;application/vnd.apple.pages;application/x-iwork-pages-sffpages;application/x-font-ttf;application/x-font-otf;application/x-font-woff;' \
   > "$APPS/convert.desktop"
 chmod 644 "$APPS/convert.desktop"
 

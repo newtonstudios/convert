@@ -106,6 +106,12 @@ there, and LibreOffice gets the same dead proxy, so a document can't make Conver
 HTML file is also cleaned before it is printed or handed to LibreOffice: scripts, frames, embedded
 objects, stylesheet links, `<meta>` and `<base>`, event handlers and CSS `url()`s are taken out.
 
+Pages documents (`.pages`) are read by Convert itself, so neither Pages nor anything else is needed
+to open one: it takes the text out of the file and keeps which paragraphs are headings. That is all
+that comes across -- no pictures, tables, fonts or layout -- and the picker says so when a Pages
+document is selected. To HTML and plain text it needs nothing installed; to Word, ODT and RTF it needs
+LibreOffice, and to PDF a Chromium-based browser or LibreOffice.
+
 Images: ImageMagick is always told which decoder to use rather than left to guess from the contents,
 and runs under Convert's own policy (`src/convert/magick/ImageMagick/policy.xml`), read after the
 system's so it can only add restrictions: no external programs, no network, and none of the coders
@@ -134,7 +140,7 @@ ImageMagick: they're drawn by `rsvg-convert`, and only when they refer to nothin
 ## Known limitations
 
 Same as the Mac app, plus the Linux notes above: Excel and PowerPoint files aren't supported, PDF →
-Word carries over text only, fonts never change between TrueType and CFF outlines, and converting an
+Word carries over text only, a Pages document carries over its text and headings only, fonts never change between TrueType and CFF outlines, and converting an
 image keeps only the first frame.
 
 ## Development
@@ -146,7 +152,8 @@ linux/check.sh smoke --strict   # every format this machine can produce, and fai
 ```
 
 The smoke test generates its own samples (a hi-res WAV, a short video with sound, a PNG, a two-page
-PDF, a PDF with text, Markdown, plain text and HTML) and converts each one to every format offered for
+PDF, a PDF with text, Markdown, plain text and HTML, plus the Pages document in `Tests/Fixtures`) and
+converts each one to every format offered for
 it; any failed conversion fails the run and is listed by format ID. `--strict` also fails on formats
 skipped because a tool is missing, which is what CI does.
 

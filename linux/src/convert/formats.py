@@ -219,6 +219,10 @@ def available(target, source_kind=None, source_ext=None):
         if target.id == "pdf-doc":
             if generic:
                 return tools.has("soffice") or tools.has("chrome")
+            if ext == "pages":
+                # Convert reads the text itself (pages.py); the page it makes is
+                # printed by a browser, or by LibreOffice when there is none.
+                return tools.has("chrome") or tools.has("soffice")
             by_office = _needs_office(ext) and tools.has("soffice")
             by_browser = _needs_browser(ext) and tools.has("chrome")
             return by_office or by_browser
@@ -227,9 +231,9 @@ def available(target, source_kind=None, source_ext=None):
             # LibreOffice reads; without it there is nothing to write them with.
             return tools.has("soffice")
         if target.id in ("html", "txt"):
-            # Markdown and text are rendered by Convert itself; anything else
-            # has to go through LibreOffice.
-            if generic or ext in ("md", "markdown", "txt", "text"):
+            # Markdown, text and a Pages document's text are rendered by
+            # Convert itself; anything else has to go through LibreOffice.
+            if generic or ext in ("md", "markdown", "txt", "text", "pages"):
                 return True
             return tools.has("soffice")
         return False
