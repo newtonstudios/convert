@@ -64,7 +64,10 @@ public static class ImageConv
         ["jxl"] = MagickFormat.Jxl,
         ["psd"] = MagickFormat.Psd,
         ["tga"] = MagickFormat.Tga,
-        ["svg"] = MagickFormat.Svg,
+        // The renderer built into ImageMagick (librsvg), by name. Asked for plain "SVG", ImageMagick
+        // first tries to start Inkscape, which the policy below forbids like every other helper
+        // program, and the refusal fails the whole read.
+        ["svg"] = MagickFormat.Rsvg,
         ["dng"] = MagickFormat.Dng,
         ["cr2"] = MagickFormat.Cr2,
         ["cr3"] = MagickFormat.Cr3,
@@ -193,7 +196,7 @@ public static class ImageConv
             img = Read(input, new MagickReadSettings { Format = decoder, FrameIndex = 0, FrameCount = 1 });
             // A drawing has no pixels of its own. For an icon it's drawn again as big as an icon's
             // largest picture, so the file has every size and each is scaled down from a sharp one.
-            drawing = t.IsIcon && decoder == MagickFormat.Svg;
+            drawing = t.IsIcon && decoder == MagickFormat.Rsvg;
             if (drawing)
             {
                 var dpi = 96.0 * Icon.Largest / Math.Max(img.Width, img.Height);   // at 96 dpi it's its own size

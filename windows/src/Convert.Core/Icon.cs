@@ -36,8 +36,8 @@ public static class Icon
     {
         // Icons are sRGB; a CMYK or grey picture would otherwise reach the ICO and PNG writers as it is.
         img.ColorSpace = ColorSpace.sRGB;
-        using var pictures = new MagickImageCollection();
-        // Largest first, as the Mac writes them.
+        // Every size as an 8-bit RGBA PNG, largest first, as the Mac writes them.
+        var pngs = new List<(int Size, byte[] Png)>();
         foreach (var size in Sizes(SizesFor(t), (int)Math.Max(img.Width, img.Height)).OrderDescending())
         {
             runner.CheckCancelled();
@@ -46,23 +46,23 @@ public static class Icon
             // quality (Lanczos for a plain shrink).
             using var scaled = img.Clone();
             scaled.Resize(new MagickGeometry((uint)size, (uint)size));   // fits inside, keeps aspect
-            // A new transparent square rather than the picture padded: nothing of the original comes
-            // along, such as a JPEG's compression, which ImageMagick's ICO writer goes by when it
-            // decides whether 256 px is stored as a PNG.
-            var square = new MagickImage(MagickColors.Transparent, (uint)size, (uint)size);
-            pictures.Add(square);   // the collection disposes it
+            using var square = new MagickImage(MagickColors.Transparent, (uint)size, (uint)size);
             square.Composite(scaled, Gravity.Center, CompositeOperator.Over);
+            pngs.Add((size, square.ToByteArray(MagickFormat.Png32)));
         }
         runner.CheckCancelled();
 
         if (t.Id == "icns")
         {
-            // 8-bit RGBA whatever the picture holds, the PNG flavour every reader of ICNS takes.
-            output.Write(Icns(pictures.ToDictionary(p => (int)p.Width, p => p.ToByteArray(MagickFormat.Png32))));
+            output.Write(Icns(pngs.ToDictionary(p => p.Size, p => p.Png)));
             return;
         }
-        // ImageMagick stores 256 px as a 32-bit PNG and the smaller sizes as 32-bit bitmaps with
-        // transparency, which is what Windows and browsers expect.
+        // ImageMagick's ICO writer stores 256 px as a 32-bit PNG and the smaller sizes as 32-bit
+        // bitmaps with transparency, which is what Windows and browsers expect. But it only uses PNG
+        // for a picture that was read from one (it goes by the compression the picture came with),
+        // so each size goes in as the PNG it was just made into.
+        using var pictures = new MagickImageCollection();
+        foreach (var (_, png) in pngs) pictures.Add(new MagickImage(png, MagickFormat.Png));   // the collection disposes them
         pictures.Write(output, MagickFormat.Ico);
     }
 
