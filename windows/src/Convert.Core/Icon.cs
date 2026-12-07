@@ -36,8 +36,9 @@ public static class Icon
     {
         // Icons are sRGB; a CMYK or grey picture would otherwise reach the ICO and PNG writers as it is.
         img.ColorSpace = ColorSpace.sRGB;
-        // Every size as an 8-bit RGBA PNG, largest first, as the Mac writes them.
-        var pngs = new List<(int Size, byte[] Png)>();
+        // Largest first, as the Mac writes them. An ICNS holds every size as an 8-bit RGBA PNG; an ICO
+        // holds 256 px that way and the smaller sizes as bitmaps, which is what Windows and browsers expect.
+        var pictures = new List<(int Size, byte[] Data)>();
         foreach (var size in Sizes(SizesFor(t), (int)Math.Max(img.Width, img.Height)).OrderDescending())
         {
             runner.CheckCancelled();
@@ -48,22 +49,74 @@ public static class Icon
             scaled.Resize(new MagickGeometry((uint)size, (uint)size));   // fits inside, keeps aspect
             using var square = new MagickImage(MagickColors.Transparent, (uint)size, (uint)size);
             square.Composite(scaled, Gravity.Center, CompositeOperator.Over);
-            pngs.Add((size, square.ToByteArray(MagickFormat.Png32)));
+            if (t.Id == "icns" || size >= 256)
+            {
+                pictures.Add((size, square.ToByteArray(MagickFormat.Png32)));
+                continue;
+            }
+            square.Alpha(AlphaAction.Set);
+            var bgra = square.GetPixels().ToByteArray(PixelMapping.BGRA) ?? throw new ConvertException("Couldn't read the image pixels");
+            pictures.Add((size, IcoBitmap(size, bgra)));
         }
         runner.CheckCancelled();
+        output.Write(t.Id == "icns" ? Icns(pictures.ToDictionary(p => p.Size, p => p.Data)) : Ico(pictures));
+    }
 
-        if (t.Id == "icns")
+    /// <summary>
+    /// An ICO file holding these pictures, each already in the form it's stored in (a PNG, or
+    /// <see cref="IcoBitmap"/>). ImageMagick's own ICO writer only stores 256 px as PNG for some
+    /// pictures, going by how they were compressed when read, and the file is simple enough to
+    /// write here: a list of the pictures with their sizes, then the pictures. All little-endian.
+    /// </summary>
+    public static byte[] Ico(IReadOnlyList<(int Size, byte[] Data)> pictures)
+    {
+        var file = new byte[6 + pictures.Sum(p => 16 + p.Data.Length)];
+        BinaryPrimitives.WriteUInt16LittleEndian(file.AsSpan(2), 1);   // an icon, not a cursor
+        BinaryPrimitives.WriteUInt16LittleEndian(file.AsSpan(4), (ushort)pictures.Count);
+        var entry = 6;
+        var at = 6 + 16 * pictures.Count;
+        foreach (var (size, data) in pictures)
         {
-            output.Write(Icns(pngs.ToDictionary(p => p.Size, p => p.Png)));
-            return;
+            // One byte each for width and height, so 256 is written as 0.
+            file[entry] = file[entry + 1] = (byte)(size >= 256 ? 0 : size);
+            BinaryPrimitives.WriteUInt16LittleEndian(file.AsSpan(entry + 4), 1);    // colour planes
+            BinaryPrimitives.WriteUInt16LittleEndian(file.AsSpan(entry + 6), 32);   // bits a pixel
+            BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(entry + 8), (uint)data.Length);
+            BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(entry + 12), (uint)at);
+            data.CopyTo(file, at);
+            entry += 16;
+            at += data.Length;
         }
-        // ImageMagick's ICO writer stores 256 px as a 32-bit PNG and the smaller sizes as 32-bit
-        // bitmaps with transparency, which is what Windows and browsers expect. But it only uses PNG
-        // for a picture that was read from one (it goes by the compression the picture came with),
-        // so each size goes in as the PNG it was just made into.
-        using var pictures = new MagickImageCollection();
-        foreach (var (_, png) in pngs) pictures.Add(new MagickImage(png, MagickFormat.Png));   // the collection disposes them
-        pictures.Write(output, MagickFormat.Ico);
+        return file;
+    }
+
+    /// <summary>
+    /// One of an ICO's smaller pictures: a bitmap header, the pixels from the bottom row up with their
+    /// transparency, and a one-bit mask of the see-through pixels for programs that don't read the
+    /// transparency. <paramref name="bgra"/> is the picture from the top row down, four bytes a pixel.
+    /// </summary>
+    public static byte[] IcoBitmap(int size, byte[] bgra)
+    {
+        var row = size * 4;
+        var maskRow = (size + 31) / 32 * 4;   // rows of the mask are padded to four bytes
+        var mask = 40 + row * size;
+        var data = new byte[mask + maskRow * size];
+        BinaryPrimitives.WriteInt32LittleEndian(data, 40);                       // the header's length
+        BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(4), size);
+        BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(8), size * 2);       // the picture and its mask
+        BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(12), 1);            // colour planes
+        BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(14), 32);           // bits a pixel
+        BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(20), data.Length - 40);
+        for (var y = 0; y < size; y++)
+        {
+            var from = (size - 1 - y) * row;
+            bgra.AsSpan(from, row).CopyTo(data.AsSpan(40 + y * row));
+            for (var x = 0; x < size; x++)
+            {
+                if (bgra[from + x * 4 + 3] == 0) data[mask + y * maskRow + x / 8] |= (byte)(0x80 >> (x % 8));
+            }
+        }
+        return data;
     }
 
     /// <summary>

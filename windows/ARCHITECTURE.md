@@ -25,7 +25,7 @@ offered and failing, and the difference is listed in the README.
 | `Converter.cs`, `Tools.cs`, `Paths.cs` | `Converter.swift`, `Process.swift` | Runs one conversion; external tools, Stop, where output goes |
 | `FFmpeg.cs` | `FFmpeg.swift` | ffmpeg arguments, and which GPU encoder works |
 | `ImageConv.cs` | `ImageConv.swift` | Images, through Magick.NET |
-| `Icon.cs` | `Icon.swift` | ICO and ICNS: which sizes go in, and the ICNS file, which ImageMagick can't write |
+| `Icon.cs` | `Icon.swift` | ICO and ICNS: which sizes go in, and the two files themselves |
 | `DocConv.cs` | `DocConv.swift`, `Markdown.swift` | Documents: Markdig, WebView2 for PDF, LibreOffice for Word formats |
 | `PdfConv.cs`, `PdfDocConv.cs`, `PdfText*.cs`, `DocWriter*.cs` | `DocConv.swift`, `PDFText.swift` | PDF → images, text, Word/ODT/RTF |
 | `Fonts/` | `FontConv.swift`, `SFNT.swift`, `WOFF.swift`, `WOFF2.swift` | Font tables and the two web font wrappers |
@@ -99,9 +99,10 @@ Magick.NET, with ImageMagick kept on a short lead (`ImageConv.Setup`):
   (tested in `ImageSafetyTests`).
 
 Icons (`Icon.cs`) hold the picture at several square sizes, up to its own: each size is scaled from the
-full picture and centred on a new transparent square. ImageMagick writes ICO (256 px as a PNG, the
-smaller sizes as 32-bit bitmaps). It can't write ICNS, so Convert does: a short header and an 8-bit RGBA
-PNG per slot. An SVG is drawn again for an icon, at the density that makes its longer side 1024 px, so
+full picture and centred on a new transparent square. Convert writes both files itself: an ICO is a list
+of the pictures (256 px as a PNG, the smaller ones as 32-bit bitmaps, which ImageMagick's ICO writer only
+does for some pictures), and an ICNS is one PNG per slot, which ImageMagick can't write at all. An SVG is
+drawn again for an icon, at the density that makes its longer side 1024 px, so
 it has every size. The size and quality settings don't apply to icons.
 
 HEIC is written by Windows' own HEIF encoder (`WindowsHeif`), which needs the HEIF and HEVC extensions
