@@ -97,16 +97,45 @@ final class PDFWorkerTests {
         // waiting for the helper on it would hold it up for all 3. Other tests lay documents out on
         // the main thread at the same time, which on CI's 3-core Mac costs up to 0.7 s here.
         let slow = try worker(#"sleep 3; echo pdf > "$3""#)
-        async let conversion: Void = DocConv.toPDF(input, out, a4: true, runner: Runner(), worker: slow)
-        var worst = 0.0
-        for _ in 0..<10 {
-            let asked = Date()
-            await MainActor.run {}
-            worst = max(worst, Date().timeIntervalSince(asked))
-            try await Task.sleep(for: .milliseconds(50))
-        }
-        try await conversion
+        let watch = MainThreadWatch()
+        watch.start()
+        try await DocConv.toPDF(input, out, a4: true, runner: Runner(), worker: slow)
+        let worst = watch.stop()
         #expect(worst < 2, "the main thread was held up for \(worst)s")
         #expect(pdfExists)
+    }
+}
+
+/// Asks the main thread to answer, over and over, and remembers the longest it took.
+///
+/// It asks from a thread of its own. Asked from a test's task, the answer also has to wait for one
+/// of Swift's few worker threads to pick the task up again, and on CI's 3-core Mac other tests keep
+/// all of them busy for seconds at a time (each waits on a tool): the main thread looked held up
+/// when it wasn't.
+private final class MainThreadWatch: @unchecked Sendable {
+    private let lock = NSLock()
+    private var worst = 0.0
+    private var stopped = false
+
+    func start() {
+        Thread.detachNewThread { [self] in
+            while !lock.withLock({ stopped }) {
+                let asked = Date()
+                let answered = DispatchSemaphore(value: 0)
+                DispatchQueue.main.async { answered.signal() }
+                answered.wait()
+                let took = Date().timeIntervalSince(asked)
+                lock.withLock { worst = max(worst, took) }
+                Thread.sleep(forTimeInterval: 0.05)
+            }
+        }
+    }
+
+    /// Stops asking and returns the longest wait.
+    func stop() -> Double {
+        lock.withLock {
+            stopped = true
+            return worst
+        }
     }
 }
