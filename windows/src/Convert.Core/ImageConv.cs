@@ -64,7 +64,10 @@ public static class ImageConv
         ["jxl"] = MagickFormat.Jxl,
         ["psd"] = MagickFormat.Psd,
         ["tga"] = MagickFormat.Tga,
-        ["svg"] = MagickFormat.Svg,
+        // The renderer built into ImageMagick (librsvg), by name. Asked for plain "SVG", ImageMagick
+        // first tries to start Inkscape, which the policy below forbids like every other helper
+        // program, and the refusal fails the whole read.
+        ["svg"] = MagickFormat.Rsvg,
         ["dng"] = MagickFormat.Dng,
         ["cr2"] = MagickFormat.Cr2,
         ["cr3"] = MagickFormat.Cr3,
@@ -185,14 +188,30 @@ public static class ImageConv
         runner.CheckCancelled();
         Setup();
         MagickImage img;
+        var drawing = false;
         try
         {
             if ((Sniff.Header(input) is { } head ? DecoderFor(input, head) : null) is not { } decoder)
                 throw new ConvertException("Couldn't read this image");
-            // Read from a stream, not by name: ImageMagick gives meaning to parts of a file name
-            // ("photo[1].jpg" is a frame, "label:…" a made-up picture), and a name is just a name.
-            using var file = new FileStream(input, FileMode.Open, FileAccess.Read, FileShare.Read);
-            img = new MagickImage(file, new MagickReadSettings { Format = decoder, FrameIndex = 0, FrameCount = 1 });
+            img = Read(input, new MagickReadSettings { Format = decoder, FrameIndex = 0, FrameCount = 1 });
+            // A drawing has no pixels of its own. For an icon it's drawn again as big as an icon's
+            // largest picture, so the file has every size and each is scaled down from a sharp one.
+            drawing = t.IsIcon && decoder == MagickFormat.Rsvg;
+            if (drawing)
+            {
+                var dpi = 96.0 * Icon.Largest / Math.Max(img.Width, img.Height);   // at 96 dpi it's its own size
+                img.Dispose();
+                img = Read(input, new MagickReadSettings
+                {
+                    Format = decoder,
+                    FrameIndex = 0,
+                    FrameCount = 1,
+                    Density = new Density(dpi, dpi, DensityUnit.PixelsPerInch),
+                    // ImageMagick draws an SVG on white unless told otherwise, and an icon is
+                    // see-through around its drawing.
+                    BackgroundColor = MagickColors.Transparent,
+                });
+            }
         }
         catch (MagickException e) { throw new ConvertException($"Couldn't read this image ({FirstLine(e.Message)})"); }
         // An empty file, one that can't be opened, a number in it that doesn't fit: not a picture, at any rate.
@@ -207,7 +226,12 @@ public static class ImageConv
             {
                 runner.CheckCancelled();
                 img.AutoOrient();
-                if (s.MaxSize > 0 && Math.Max(img.Width, img.Height) > s.MaxSize)
+                // Rounded a pixel off, or drawn at its own size by a renderer that ignored the density:
+                // made exactly as big as asked, or the largest size would be left out.
+                if (drawing && Math.Max(img.Width, img.Height) != Icon.Largest)
+                    img.Resize(new MagickGeometry((uint)Icon.Largest, (uint)Icon.Largest));   // fits inside, keeps aspect
+                // An icon has its own fixed sizes.
+                if (!t.IsIcon && s.MaxSize > 0 && Math.Max(img.Width, img.Height) > s.MaxSize)
                     img.Resize(new MagickGeometry((uint)s.MaxSize, (uint)s.MaxSize));   // fits inside, keeps aspect
                 if (t.Id is "jpg" or "bmp" && img.HasAlpha)
                 {
@@ -228,6 +252,7 @@ public static class ImageConv
                 Paths.WriteNew(out_, file =>
                 {
                     if (t.Id == "heic") WindowsHeif.Write(img, file, s.ImageQuality);
+                    else if (t.IsIcon) Icon.Write(img, t, file, runner);
                     else img.Write(file, FormatFor(t.Id));
                     runner.CheckCancelled();
                 });
@@ -244,6 +269,16 @@ public static class ImageConv
             }
             return out_;
         }
+    }
+
+    /// <summary>
+    /// Reads from a stream, not by name: ImageMagick gives meaning to parts of a file name
+    /// ("photo[1].jpg" is a frame, "label:…" a made-up picture), and a name is just a name.
+    /// </summary>
+    private static MagickImage Read(string input, MagickReadSettings settings)
+    {
+        using var file = new FileStream(input, FileMode.Open, FileAccess.Read, FileShare.Read);
+        return new MagickImage(file, settings);
     }
 
     private static string FirstLine(string s) => s.Split('\n')[0].Trim();

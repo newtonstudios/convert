@@ -84,7 +84,7 @@ convert-file --settings '{"pdfDPI": 300}' pdf-png scan.pdf
 | `hardware` | true | use the GPU encoder when there is one |
 | `gifWidth`, `gifFps` | 480, 15 | animated GIF size and frame rate |
 | `imageQuality` | 0.85 | for JPEG, WebP, AVIF, HEIC, TIFF and PDF |
-| `maxSize` | 0 | longest edge in pixels; 0 keeps the size, never upscales |
+| `maxSize` | 0 | longest edge in pixels; 0 keeps the size, never upscales; not for ICO and ICNS, which have their own sizes |
 | `paperA4` | true | A4, or US Letter when false |
 | `pdfDPI` | 150 | resolution for PDF → images (72 / 150 / 300) |
 
@@ -96,7 +96,7 @@ read-only (a mounted ISO, a read-only share).
 | Kind | Tool | Notes |
 |---|---|---|
 | Audio & video | `ffmpeg` | NVENC, QSV or AMF hardware encoding when the GPU is really there; software otherwise, and a failed hardware encode is retried in software |
-| Images | ImageMagick (`magick` or `convert`), `cwebp` for WebP, `rsvg-convert` for SVG | HEIC, AVIF and PDF are offered only when this ImageMagick can write them |
+| Images | ImageMagick (`magick` or `convert`), `cwebp` for WebP, `rsvg-convert` for SVG | HEIC, AVIF and PDF are offered only when this ImageMagick can write them. ICO and ICNS need only ImageMagick: it makes each size, and Convert writes the ICNS file itself |
 | Documents | LibreOffice for Word/ODT/RTF; a Chromium browser for Markdown, text and HTML → PDF | LibreOffice runs with a throwaway profile, so your own documents and settings are never touched |
 | PDF | `pdftoppm` for pages, `pdftotext` for text, Convert itself for Word/ODT/RTF | |
 | Fonts | `fontTools` | |

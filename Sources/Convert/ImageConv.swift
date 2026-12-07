@@ -22,6 +22,15 @@ enum ImageConv {
         let opaque = ["jpg", "bmp"].contains(t.id)
         if SVG.isSVG(input) {
             let drawing = try SVG.load(input)
+            if t.isIcon {
+                // A drawing has no pixels of its own: it's drawn fresh at every size the icon holds.
+                return try save(input, t, runner) { out in
+                    try Icon.write(t, to: out, longest: Icon.icnsSizes.last!) { size in
+                        try runner.checkCancelled()
+                        return try SVG.render(drawing, maxSize: size, flatten: false)
+                    }
+                }
+            }
             // A PDF keeps the drawing as vectors; every other format gets pixels.
             if t.id == "pdf-img" { return try save(input, t, runner) { try SVG.writePDF(drawing, to: $0) } }
             let image = try SVG.render(drawing, maxSize: s.maxSize, flatten: opaque)
@@ -30,6 +39,20 @@ enum ImageConv {
         }
         guard let src = CGImageSourceCreateWithURL(input as CFURL, nil), CGImageSourceGetCount(src) > 0 else {
             throw ConvertError("Couldn't read this image")
+        }
+        if t.isIcon {
+            // Its real size, if the file's header doesn't give one.
+            var longest = longestEdge(of: src)
+            if longest == 0 {
+                let full = try render(src, maxSize: 0, flatten: false)
+                longest = max(full.width, full.height)
+            }
+            return try save(input, t, runner) { out in
+                try Icon.write(t, to: out, longest: longest) { size in
+                    try runner.checkCancelled()
+                    return try render(src, maxSize: size, flatten: false)
+                }
+            }
         }
         let image = try render(src, maxSize: s.maxSize, flatten: opaque)
         try runner.checkCancelled()
@@ -78,12 +101,15 @@ enum ImageConv {
         }
     }
 
+    /// The longer side of the first frame, in pixels. 0 when the file doesn't say.
+    static func longestEdge(of src: CGImageSource) -> Int {
+        let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any] ?? [:]
+        return max(props[kCGImagePropertyPixelWidth] as? Int ?? 0, props[kCGImagePropertyPixelHeight] as? Int ?? 0)
+    }
+
     /// Decodes the first frame with orientation applied, optionally downscaled and flattened onto white.
     static func render(_ src: CGImageSource, maxSize: Int, flatten: Bool) throws -> CGImage {
-        let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any] ?? [:]
-        let w = props[kCGImagePropertyPixelWidth] as? Int ?? 0
-        let h = props[kCGImagePropertyPixelHeight] as? Int ?? 0
-        let full = max(w, h)
+        let full = longestEdge(of: src)
         var opts: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,

@@ -183,6 +183,39 @@ fi
 if [ -f "$OUT/icon.png" ]; then
   check "svg -> png is PNG" "$OUT/icon.png" bash -c "file '$OUT/icon.png' | grep -q 'PNG image'"
 fi
+
+# Icons: the header, and the sizes inside. The 320 x 200 photo holds every size up to 256; the SVG
+# is drawn at 1024, so it holds all of them. ICO's 256 px size is a PNG, the smaller ones bitmaps.
+ICO_SIZES='import struct, sys
+d = open(sys.argv[1], "rb").read()
+assert d[:4] == b"\x00\x00\x01\x00", "not an ICO"
+n = struct.unpack("<H", d[4:6])[0]
+entries = [struct.unpack("<BBxxHHII", d[6 + 16 * i:22 + 16 * i]) for i in range(n)]
+assert sorted(e[0] or 256 for e in entries) == [int(s) for s in sys.argv[2].split()], entries
+assert all((d[e[5]:e[5] + 4] == b"\x89PNG") == (e[0] == 0) for e in entries)'
+ICNS_SLOTS='import struct, sys
+d = open(sys.argv[1], "rb").read()
+assert d[:4] == b"icns" and struct.unpack(">I", d[4:8])[0] == len(d), "not an ICNS"
+at, slots = 8, []
+while at < len(d):
+    slots.append(d[at:at + 4].decode())
+    assert d[at + 8:at + 12] == b"\x89PNG"
+    at += struct.unpack(">I", d[at + 4:at + 8])[0]
+assert at == len(d) and slots == sys.argv[2].split(), slots'
+if [ -f "$OUT/photo.ico" ]; then
+  check "png -> ico is ICO, 4 sizes" "$OUT/photo.ico" "$PYTHON" -c "$ICO_SIZES" "$OUT/photo.ico" "16 32 48 256"
+fi
+if [ -f "$OUT/icon.ico" ]; then
+  check "svg -> ico is ICO, 4 sizes" "$OUT/icon.ico" "$PYTHON" -c "$ICO_SIZES" "$OUT/icon.ico" "16 32 48 256"
+fi
+if [ -f "$OUT/photo.icns" ]; then
+  check "png -> icns is ICNS, up to 256" "$OUT/photo.icns" "$PYTHON" -c "$ICNS_SLOTS" "$OUT/photo.icns" \
+    "icp4 icp5 ic07 ic08 ic11 ic12 ic13"
+fi
+if [ -f "$OUT/icon.icns" ]; then
+  check "svg -> icns is ICNS, up to 1024" "$OUT/icon.icns" "$PYTHON" -c "$ICNS_SLOTS" "$OUT/icon.icns" \
+    "icp4 icp5 ic07 ic08 ic09 ic10 ic11 ic12 ic13 ic14"
+fi
 # An SVG that points outside itself must be refused, not drawn.
 if have rsvg-convert; then
   printf '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="8" height="8"><image xlink:href="file:///etc/hostname" width="8" height="8"/></svg>\n' > "$OUT/linked.svg"

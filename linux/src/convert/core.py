@@ -88,7 +88,9 @@ def not_available_message(target):
     needs = {
         "audio": "ffmpeg with the %s encoder" % formats.NEEDS_ENCODER.get(target.id, target.label),
         "video": "ffmpeg with the %s encoder" % formats.NEEDS_ENCODER.get(target.id, target.label),
-        "image": "ImageMagick support for writing %s" % target.ext.upper(),
+        # ICNS is written by Convert, so ImageMagick itself is all it needs.
+        "image": ("ImageMagick" if target.id == "icns"
+                  else "ImageMagick support for writing %s" % target.ext.upper()),
         "document": "LibreOffice",
         "pdf": "poppler-utils",
         "font": "fontTools",
