@@ -202,13 +202,13 @@ public static class Pages
         {
             switch (text[i])
             {
-                case '\n' or '\r' or ' ' or '\u0004' or '\u0005' or '\u000C':   // paragraph, section, page and column breaks
+                case '\n' or '\r' or '\u2029' or '\u0004' or '\u0005' or '\u000C':   // paragraph, section, page and column breaks
                     End(i);
                     break;
-                case '\u000B' or ' ':   // a line break inside a paragraph
+                case '\u000B' or '\u2028':   // a line break inside a paragraph
                     current.Append(' ');
                     break;
-                case '￼' or '\u000E' or '﻿':   // where a picture, table or footnote mark sits
+                case '\uFFFC' or '\u000E' or '\uFEFF':   // where a picture, table or footnote mark sits
                     break;
                 default:
                     current.Append(text[i]);

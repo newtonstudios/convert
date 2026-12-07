@@ -282,9 +282,9 @@ public sealed class PagesTests : IDisposable
     [Fact]
     public void TextIsCutIntoParagraphs()
     {
-        Assert.Equal(["One", "Two", "Three", "Four"], Pages.Split("One\nTwo\rThree Four", []).Select(p => p.Text));
+        Assert.Equal(["One", "Two", "Three", "Four"], Pages.Split("One\nTwo\rThree\u2029Four", []).Select(p => p.Text));
         // A line break stays inside its paragraph; a picture's place leaves nothing behind.
-        Assert.Equal(["Dear all, hello"], Pages.Split("Dear all, hello￼\n", []).Select(p => p.Text));
+        Assert.Equal(["Dear all, hello"], Pages.Split("Dear all,\u2028hello\uFFFC\n", []).Select(p => p.Text));
         // Page and section breaks end a paragraph too.
         Assert.Equal(["End of one", "Start of two"], Pages.Split("End of one\u0005Start of two", []).Select(p => p.Text));
         // One empty line between paragraphs at most, none at the ends.

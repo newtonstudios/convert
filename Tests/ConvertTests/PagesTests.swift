@@ -130,9 +130,11 @@ final class PagesTests {
         #expect(text.lastPathComponent == "letter [1].txt")
         #expect(try String(contentsOf: text, encoding: .utf8).contains("Grüße aus Zürich: äöü, “quotes”"))
 
+        // Read back with textutil, in a process of its own: reading a document in this one would
+        // take the main thread, which another test is timing.
         for id in ["docx", "odt", "rtf", "html", "doc"] {
             let out = try DocConv.textutil(input, try #require(Targets.byID(id)), runner: Runner())
-            let back = try NSAttributedString(url: out, options: [:], documentAttributes: nil).string
+            let back = try runSync("/usr/bin/textutil", ["-convert", "txt", "-stdout", out.path])
             #expect(back.contains("This document was written in Pages."), "\(id)")
         }
     }
