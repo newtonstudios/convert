@@ -24,7 +24,7 @@
   fallback folder instead.
 
   Font samples are copies of fonts that come with Windows; nothing is committed. Converted fonts are
-  also checked for the right first bytes.
+  also checked for the right first bytes, and so are icons (ICO, ICNS).
 
   Formats with a hardware encoder (H.264, HEVC, MKV; ProRes has none on Windows) also run with
   hardware encoding off. On a machine without a GPU encoder (e.g. GitHub's Windows runners) the
@@ -531,6 +531,25 @@ foreach ($sample in "sample.ttf", "sample.ttc", "sample.woff", "sample.woff2") {
     Test-FontBytes $sample "font-woff" @("774f4646")                           # wOFF
     Test-FontBytes $sample "font-desktop" @("00010000", "4f54544f", "74727565")  # TrueType, OTTO, true
 }
+
+# --- Icons -----------------------------------------------------------------------------------
+# An icon is the format that was asked for.
+
+function Test-IconBytes([string]$Sample, [string]$Target, [string]$Head) {
+    $dir = Join-Path $Runs "$Sample-$Target"
+    $label = "${Target}:bytes"
+    if (-not (Test-Path -LiteralPath $dir)) { return }   # skipped
+    $files = @(Get-Outputs $dir (Join-Path $dir $Sample))
+    if ($files.Count -eq 0) { return }   # the conversion itself failed, and says so above
+    $got = Get-Head $files[0].FullName
+    if ($got -ne $Head) {
+        Fail $label $Sample "not the format asked for: starts with $got"
+    } else {
+        Pass $label $Sample "starts with $Head"
+    }
+}
+Test-IconBytes "sample.png" "ico" "00000100"
+Test-IconBytes "sample.png" "icns" "69636e73"   # icns
 
 # --- Document -> PDF -------------------------------------------------------------------------
 # The paper size setting is respected, and nothing but the OK line is printed. The file is given by

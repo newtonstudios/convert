@@ -96,6 +96,22 @@ class Target:
     def is_pdf_text(self):
         return self.id in ("pdf-txt", "pdf-docx", "pdf-odt", "pdf-rtf")
 
+    @property
+    def is_icon(self):
+        # An icon file has its own fixed sizes, so there's no size or quality to choose.
+        return self.id in ("ico", "icns")
+
+    @property
+    def has_settings(self):
+        """Whether any setting applies to this format: what the Mac shows under "Advanced".
+
+        The picker here has no Advanced section -- settings come from
+        CONVERT_SETTINGS -- so this is the Mac's rule, kept so that the ports
+        agree on which formats read a setting at all.
+        """
+        return (not (self.group == DOCUMENT and self.id != "pdf-doc") and not self.is_pdf_text
+                and self.group != FONT and not self.is_icon)
+
 
 CATALOGUE = [
     Target("mp4-h264", "MP4 (H.264)", "mp4", VIDEO),
@@ -128,6 +144,8 @@ CATALOGUE = [
     Target("tiff", "TIFF", "tiff", IMAGE),
     Target("gif-img", "GIF", "gif", IMAGE),
     Target("bmp", "BMP", "bmp", IMAGE),
+    Target("ico", "ICO (icon, favicon)", "ico", IMAGE),
+    Target("icns", "ICNS (Mac icon)", "icns", IMAGE),
     Target("pdf-img", "PDF", "pdf", IMAGE),
 
     Target("pdf-doc", "PDF", "pdf", DOCUMENT),
@@ -179,6 +197,8 @@ NEEDS_ENCODER = {
 # Image targets ImageMagick may or may not be able to write here (a delegate or
 # a policy decides): asked by writing one, see tools.magick_writes.
 IMAGE_NEEDS_PROBE = {"heic", "avif", "webp", "pdf-img"}
+# ICO and ICNS aren't in it: they need only ImageMagick's own ICO and PNG
+# coders, which every build has, and Convert writes the ICNS container itself.
 
 WEBP_WRITE = "webp"
 

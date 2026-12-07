@@ -51,6 +51,8 @@ public sealed record Target(string Id, string Label, string Ext, OutGroup Group)
     public bool IsLossyAudio => Id is "mp3" or "m4a" or "he-aac" or "opus" or "ogg" or "wma" or "ac3" or "mp2";
     public bool IsLosslessAudio => Id is "wav" or "aiff" or "flac" or "alac" or "wv";
     public bool IsLossyImage => Id is "jpg" or "heic" or "avif" or "webp";
+    /// <summary>An icon file has its own fixed sizes, so there's no size or quality to choose.</summary>
+    public bool IsIcon => Id is "ico" or "icns";
     /// <summary>ProRes has no hardware encoder on Windows, so unlike macOS it's not listed here.</summary>
     public bool HasHardwareOption => Id is "mp4-h264" or "mp4-hevc" or "mkv";
 
@@ -86,7 +88,7 @@ public sealed record Target(string Id, string Label, string Ext, OutGroup Group)
     public bool IsPdfText => Id is "pdf-txt" or "pdf-docx" or "pdf-odt" or "pdf-rtf";
 
     /// <summary>Whether the window has anything to show under "Advanced" for this format.</summary>
-    public bool HasSettings => !(Group == OutGroup.Document && Id != "pdf-doc") && !IsPdfText && Group != OutGroup.Font;
+    public bool HasSettings => !(Group == OutGroup.Document && Id != "pdf-doc") && !IsPdfText && Group != OutGroup.Font && !IsIcon;
 
     public override string ToString() => Label;
 }
@@ -148,6 +150,8 @@ public static class Targets
                 ("tiff", "TIFF", "tiff"),
                 ("gif-img", "GIF", "gif"),
                 ("bmp", "BMP", "bmp"),
+                ("ico", "ICO (icon, favicon)", "ico"),
+                ("icns", "ICNS (Mac icon)", "icns"),
                 ("pdf-img", "PDF", "pdf")),
             .. T(OutGroup.Document,
                 ("pdf-doc", "PDF", "pdf"),
