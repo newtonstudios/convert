@@ -76,6 +76,9 @@
                     <ComboBox x:Name="FormatBox" Grid.Column="1" MinWidth="240" HorizontalAlignment="Left"
                               SelectionChanged="FormatBox_SelectionChanged" />
                 </Grid>
+                <TextBlock x:Name="PagesNote" Margin="110,8,0,0" FontSize="12" TextWrapping="Wrap" Visibility="Collapsed"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                           Text="Pages documents are converted as text and headings, without pictures, tables or layout." />
                 <Expander x:Name="AdvancedExpander" Header="Advanced" Margin="0,14,0,0" HorizontalAlignment="Stretch"
                           Expanded="Advanced_Toggled" Collapsed="Advanced_Toggled">
                     <StackPanel x:Name="SettingsPanel" Margin="0,4,0,0" />

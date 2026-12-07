@@ -21,7 +21,7 @@ public static class MediaKinds
                              "heif", "hif", "avif", "ico", "jxl", "psd", "tga", "dng", "cr2", "cr3", "nef", "nrw", "arw",
                              "orf", "rw2", "raf", "pef", "srw", "erf", "3fr", "svg"],
         [MediaKind.Pdf] = ["pdf"],
-        [MediaKind.Document] = ["docx", "doc", "odt", "rtf", "txt", "text", "md", "markdown", "html", "htm"],
+        [MediaKind.Document] = ["docx", "doc", "odt", "rtf", "txt", "text", "md", "markdown", "html", "htm", "pages"],
         [MediaKind.Font] = ["ttf", "otf", "ttc", "otc", "woff", "woff2"],
     };
 

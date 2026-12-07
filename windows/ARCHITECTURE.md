@@ -26,6 +26,7 @@ offered and failing, and the difference is listed in the README.
 | `FFmpeg.cs` | `FFmpeg.swift` | ffmpeg arguments, and which GPU encoder works |
 | `ImageConv.cs` | `ImageConv.swift` | Images, through Magick.NET |
 | `DocConv.cs` | `DocConv.swift`, `Markdown.swift` | Documents: Markdig, WebView2 for PDF, LibreOffice for Word formats |
+| `Pages.cs` | `Pages.swift` | Pages documents: the text and its headings, read from the file's own index |
 | `PdfConv.cs`, `PdfDocConv.cs`, `PdfText*.cs`, `DocWriter*.cs` | `DocConv.swift`, `PDFText.swift` | PDF → images, text, Word/ODT/RTF |
 | `Fonts/` | `FontConv.swift`, `SFNT.swift`, `WOFF.swift`, `WOFF2.swift` | Font tables and the two web font wrappers |
 | `FileOps.cs` | (in `ConvertModel.swift`) | The Recycle Bin |
@@ -106,6 +107,16 @@ Markdown is rendered by Markdig; Markdown, plain text and HTML are printed to PD
 hidden window on a thread of its own (`DocBrowser.cs`). WebView2 rather than Edge: Edge can be
 uninstalled, WebView2 can't. Word, ODT and RTF, in or out, go through `soffice --headless` with a
 throwaway profile (`DocOffice.cs`).
+
+Pages documents are read by Convert itself (`Pages.cs`, a port of `Pages.swift`), because the Pages app
+doesn't exist on Windows. A .pages file is a zip; its `Index/*.iwa` entries are Snappy-compressed
+chunks of Protocol Buffers messages, and only two kinds are read: the text storages and the paragraph
+styles that say which paragraphs are headings. So the result is text and headings, without pictures,
+tables, fonts or layout. Every read is bounds-checked, and the zip's entries and what they unpack to
+are capped at 256 MiB, so a damaged or hostile file is an error message. The paragraphs become a small
+HTML page (`<h1>`–`<h3>` and `<p>`, nothing linked) in the conversion's temp folder, and from there
+it goes exactly where an HTML file would: WebView2 for PDF, the page itself for HTML, LibreOffice for
+the rest. The output is named after the .pages file and lands next to it.
 
 A document must not make Convert talk to anyone, and a browser engine is built to do just that. What
 keeps it quiet, each layer tested on its own in `DocNetworkTests`:

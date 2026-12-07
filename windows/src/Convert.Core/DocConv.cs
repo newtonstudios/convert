@@ -43,13 +43,14 @@ internal sealed record DocOptions
 
 /// <summary>
 /// Documents. Markdown, plain text and HTML → PDF/HTML/TXT work with what every Windows 11 has
-/// (Markdig + WebView2). Word/ODT/RTF need LibreOffice, like Excel/PowerPoint would.
+/// (Markdig + WebView2). Word/ODT/RTF need LibreOffice, like Excel/PowerPoint would. A Pages
+/// document is read by Convert itself and goes on as an HTML page of its text (<see cref="Pages"/>).
 /// Every result is made in a temp folder and only then copied to its place, so a stopped or failed
 /// conversion leaves nothing behind, and nothing is ever overwritten.
 /// </summary>
 public static partial class DocConv
 {
-    private enum Src { Markdown, Text, Html, Office }
+    private enum Src { Markdown, Text, Html, Office, Pages }
 
     private static Src SourceOf(string path) => Path.GetExtension(path).ToLowerInvariant() switch
     {
@@ -57,13 +58,17 @@ public static partial class DocConv
         ".txt" or ".text" => Src.Text,
         ".html" or ".htm" => Src.Html,
         ".docx" or ".doc" or ".odt" or ".rtf" => Src.Office,
+        ".pages" => Src.Pages,
         // Anything else (source code, logs, a .ts that is TypeScript) is plain text.
         _ => Src.Text,
     };
 
     public const string LibreOfficeHint = "Needs LibreOffice: winget install TheDocumentFoundation.LibreOffice";
 
-    /// <summary>Whether converting this file to this target needs LibreOffice.</summary>
+    /// <summary>
+    /// Whether converting this file to this target needs LibreOffice. A Pages document becomes HTML
+    /// first, so it needs what HTML does.
+    /// </summary>
     public static bool NeedsLibreOffice(string input, Target t) => (SourceOf(input), t.Id) switch
     {
         (Src.Office, _) => true,
@@ -85,7 +90,19 @@ public static partial class DocConv
         string? output = null;
         try
         {
-            var made = await MakeAsync(input, src, t, s, runner, options, tmp);
+            var source = input;
+            if (src == Src.Pages)
+            {
+                // The document's text as an HTML page named after it, which every conversion from HTML
+                // then starts from. The output is still named after the .pages file and goes next to it.
+                var text = await Task.Run(() => PagesHtml(Pages.Paragraphs(input), Path.GetFileNameWithoutExtension(input)));
+                runner.CheckCancelled();
+                var folder = Directory.CreateDirectory(Path.Combine(tmp, "pages")).FullName;
+                source = Path.Combine(folder, Path.GetFileNameWithoutExtension(input) + ".html");
+                File.WriteAllText(source, text, Utf8);
+                src = Src.Html;
+            }
+            var made = await MakeAsync(source, src, t, s, runner, options, tmp);
             runner.CheckCancelled();
             output = await PublishAsync(made, input, t.Ext, runner);
             runner.CheckCancelled();
@@ -250,6 +267,28 @@ public static partial class DocConv
         """;
 
     private static string Title(string input) => Escape(Path.GetFileNameWithoutExtension(input));
+
+    /// <summary>
+    /// A Pages document's paragraphs as a page of their own: headings as headings, the rest as
+    /// paragraphs, nothing linked. Empty paragraphs are left out; the space between paragraphs is
+    /// the page's.
+    /// </summary>
+    internal static string PagesHtml(IReadOnlyList<Pages.Paragraph> paragraphs, string title)
+    {
+        var body = new StringBuilder();
+        foreach (var p in paragraphs.Where(x => x.Text.Length > 0))
+        {
+            var tag = p.Level > 0 ? "h" + p.Level.ToString(System.Globalization.CultureInfo.InvariantCulture) : "p";
+            body.Append('<').Append(tag).Append('>').Append(Escape(p.Text)).Append("</").Append(tag).Append(">\n");
+        }
+        return $"""
+            <!doctype html>
+            <html><head><meta charset="utf-8"><title>{Escape(title)}</title>
+            <style>{Css}</style></head>
+            <body>
+            {body}</body></html>
+            """;
+    }
 
     /// <summary>
     /// Only what HTML needs escaped. WebUtility.HtmlEncode also turns every letter beyond ASCII into a

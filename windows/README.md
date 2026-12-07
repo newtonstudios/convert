@@ -18,9 +18,9 @@ settings), with the differences listed under [Differences from the Mac app](#dif
 - Optional: **LibreOffice** for Word, ODT and RTF documents:
   `winget install TheDocumentFoundation.LibreOffice`
 
-Images, PDFs (to images, text, Word, ODT and RTF), fonts, and Markdown, plain text and HTML → PDF, HTML
-or text work without anything extra. ffmpeg and LibreOffice can be installed later: Convert notices
-without a restart.
+Images, PDFs (to images, text, Word, ODT and RTF), fonts, Markdown, plain text and HTML → PDF, HTML
+or text, and Pages documents → PDF or HTML work without anything extra. ffmpeg and LibreOffice can be
+installed later: Convert notices without a restart.
 
 The repository must be in a folder whose path has no `'`, `;` or `%`, because the .NET build tools
 can't handle those. If no Windows SDK is installed, `build.ps1` downloads Microsoft's packaging tools
@@ -165,7 +165,12 @@ The formats, their IDs, the settings and their defaults are the Mac's
 
 - **Word, ODT and RTF documents** (in or out) need LibreOffice; the Mac uses `textutil`, which is part
   of macOS. Without LibreOffice the window says so when such a conversion is chosen.
-- **Paper size** (A4 / US Letter) applies to Markdown, text and HTML. Word, ODT and RTF files keep the
+- **Pages documents** are read by Convert itself, as on the Mac: Pages doesn't exist on Windows, and
+  isn't needed. What comes out is the text and its headings, without pictures, tables or layout. To
+  PDF and HTML that needs nothing else; to Word, ODT, RTF or text it goes through LibreOffice, like an
+  HTML file would. A document saved as a folder (a "package") isn't read: that form only exists on
+  Macs.
+- **Paper size** (A4 / US Letter) applies to Markdown, text, HTML and Pages documents. Word, ODT and RTF files keep the
   page setup they have. A4 pages come out as 594.96 × 841.92 pt, a rounding by the print engine.
 - **Remote content in documents** is never loaded: remote pictures, web fonts and linked stylesheets
   don't appear in converted documents, and links to local files are removed from PDFs.
