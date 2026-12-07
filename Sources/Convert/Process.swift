@@ -102,33 +102,6 @@ enum OutputFolder {
     static func name(of folder: URL) -> String { FileManager.default.displayName(atPath: folder.path) }
 }
 
-/// Next free file name next to the input (or in the fallback folder): "name.ext", then "name 2.ext", …
-func uniqueOutput(
-    for input: URL, ext: String, suffix: String = "", fallback: URL = OutputFolder.fallback
-) throws -> URL {
-    let dir = try OutputFolder.directory(for: input, fallback: fallback)
-    let base = input.deletingPathExtension().lastPathComponent + suffix
-    var url = dir.appendingPathComponent(base).appendingPathExtension(ext)
-    var n = 2
-    while FileManager.default.fileExists(atPath: url.path) {
-        url = dir.appendingPathComponent("\(base) \(n)").appendingPathExtension(ext)
-        n += 1
-    }
-    return url
-}
-
-func uniqueFolder(for input: URL, suffix: String, fallback: URL = OutputFolder.fallback) throws -> URL {
-    let dir = try OutputFolder.directory(for: input, fallback: fallback)
-    let base = input.deletingPathExtension().lastPathComponent + suffix
-    var url = dir.appendingPathComponent(base, isDirectory: true)
-    var n = 2
-    while FileManager.default.fileExists(atPath: url.path) {
-        url = dir.appendingPathComponent("\(base) \(n)", isDirectory: true)
-        n += 1
-    }
-    return url
-}
-
 /// Collects a tool's error output. Only the end is kept (the last line is the message we show),
 /// so a tool that logs without end can't use up memory.
 private final class DataBox: @unchecked Sendable {

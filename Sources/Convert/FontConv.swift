@@ -46,13 +46,9 @@ enum FontConv {
         try runner.checkCancelled()
 
         guard fonts.count > 1 else {
-            let out = try uniqueOutput(for: input, ext: written[0].ext)
-            try Data(written[0].bytes).write(to: out, options: .atomic)
-            return [out]
+            return [try Output.file(for: input, ext: written[0].ext) { try Data(written[0].bytes).write(to: $0) }]
         }
-        let folder = try uniqueFolder(for: input, suffix: " fonts")
-        do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let folder = try Output.folder(for: input, suffix: " fonts") { folder in
             var used = Set<String>()
             for (i, font) in fonts.enumerated() {
                 let base = fileName(font.name) ?? "\(input.deletingPathExtension().lastPathComponent) \(i + 1)"
@@ -64,11 +60,8 @@ enum FontConv {
                     n += 1
                 }
                 let out = folder.appendingPathComponent(name).appendingPathExtension(written[i].ext)
-                try Data(written[i].bytes).write(to: out, options: .atomic)
+                try Data(written[i].bytes).write(to: out)
             }
-        } catch {
-            try? FileManager.default.removeItem(at: folder)
-            throw error
         }
         return [folder]
     }

@@ -24,10 +24,9 @@ enum DocConv {
 
     static func textutil(_ input: URL, _ t: Target, runner: Runner) throws -> URL {
         try runner.checkCancelled()
-        let out = try uniqueOutput(for: input, ext: t.ext)
         let src = try source(for: input)
         defer { src.cleanup() }
-        do {
+        return try Output.file(for: input, ext: t.ext) { out in
             if Markdown.isMarkdown(input), t.ext == "html" {
                 try FileManager.default.copyItem(at: src.url, to: out)
             } else {
@@ -44,12 +43,7 @@ enum DocConv {
                 }
             }
             try runner.checkCancelled()
-        } catch {
-            // Stopped or failed: no half-written or unwanted file stays behind.
-            try? FileManager.default.removeItem(at: out)
-            throw error
         }
-        return out
     }
 
     /// Document → Markdown. Markdown is copied as it is, plain text keeps its words as written,
@@ -69,20 +63,14 @@ enum DocConv {
             text = MarkdownWriter.markdown(from: try styledText(of: input))
         }
         try runner.checkCancelled()
-        let out = try uniqueOutput(for: input, ext: "md")
-        do {
+        return try Output.file(for: input, ext: "md") { out in
             if let text {
-                try Data(text.utf8).write(to: out, options: .atomic)
+                try Data(text.utf8).write(to: out)
             } else {
                 try FileManager.default.copyItem(at: input, to: out)
             }
             try runner.checkCancelled()
-        } catch {
-            // Stopped or failed: no half-written or unwanted file stays behind.
-            try? FileManager.default.removeItem(at: out)
-            throw error
         }
-        return out
     }
 
     /// The document as styled text, by way of an RTF file in a temp folder that's removed again.
@@ -201,9 +189,7 @@ enum PDFConv {
                 throw ConvertError("This PDF contains no extractable text")
             }
             try runner.checkCancelled()
-            let out = try uniqueOutput(for: input, ext: "txt")
-            try text.write(to: out, atomically: true, encoding: .utf8)
-            return [out]
+            return [try Output.file(for: input, ext: "txt") { try Data(text.utf8).write(to: $0) }]
         }
         if t.isPDFText { return [try document(input, t, runner: runner, progress: progress)] }
 
@@ -212,14 +198,6 @@ enum PDFConv {
         let count = doc.numberOfPages
         guard count > 0 else { throw ConvertError("This PDF has no pages") }
 
-        // One page → file next to the PDF. Several → a folder with page 1, page 2, …
-        var folder: URL?
-        if count > 1 {
-            let f = try uniqueFolder(for: input, suffix: " pages")
-            try FileManager.default.createDirectory(at: f, withIntermediateDirectories: true)
-            folder = f
-        }
-        let single = try uniqueOutput(for: input, ext: t.ext)
         let scale = CGFloat(s.pdfDPI) / 72
         let type = ImageConv.utType(t.id)
         var props: [CFString: Any] = [:]
@@ -227,8 +205,7 @@ enum PDFConv {
 
         // Stop takes effect between pages. Stopped or failed partway, the pages written so far are
         // removed again: half a folder of pages would look like a finished conversion.
-        let made = folder ?? single
-        do {
+        func render(to file: (Int) -> URL) throws {
             for i in 1...count {
                 try runner.checkCancelled()
                 guard let page = doc.page(at: i) else { continue }
@@ -254,16 +231,18 @@ enum PDFConv {
                         rotate: 0, preserveAspectRatio: true))
                 ctx.drawPDFPage(page)
                 guard let img = ctx.makeImage() else { throw ConvertError("Couldn't render page \(i)") }
-
-                let out = folder.map { $0.appendingPathComponent("page \(i)").appendingPathExtension(t.ext) } ?? single
-                try ImageConv.write(img, to: out, type: type, label: t.label, props: props)
+                try ImageConv.write(img, to: file(i), type: type, label: t.label, props: props)
                 progress(Double(i) / Double(count))
             }
-        } catch {
-            try? FileManager.default.removeItem(at: made)
-            throw error
         }
-        return [made]
+
+        // One page → file next to the PDF. Several → a folder with page 1, page 2, …
+        guard count > 1 else { return [try Output.file(for: input, ext: t.ext) { file in try render { _ in file } }] }
+        return [
+            try Output.folder(for: input, suffix: " pages") { folder in
+                try render { folder.appendingPathComponent("page \($0)").appendingPathExtension(t.ext) }
+            }
+        ]
     }
 
     /// PDF → Word, OpenDocument, Rich Text or Markdown: the text, rebuilt into paragraphs (see
@@ -284,16 +263,10 @@ enum PDFConv {
             data = try text.data(from: NSRange(location: 0, length: text.length), documentAttributes: attrs)
         }
         try runner.checkCancelled()
-        let out = try uniqueOutput(for: input, ext: t.ext)
-        do {
-            try data.write(to: out, options: .atomic)
+        return try Output.file(for: input, ext: t.ext) { out in
+            try data.write(to: out)
             try runner.checkCancelled()
-        } catch {
-            // Stopped or failed: no unwanted or half-written file stays behind.
-            try? FileManager.default.removeItem(at: out)
-            throw error
         }
-        return out
     }
 
     /// Every page's paragraphs, one after the other. Stop takes effect between pages.

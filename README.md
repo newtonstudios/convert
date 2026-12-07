@@ -172,6 +172,7 @@ The Finder menu item is a tiny Automator Quick Action (`~/Library/Services/Conve
 | `Sources/Convert/Formats.swift` | The list of accepted file types, file type detection, output formats, per-format options |
 | `Sources/Convert/Sniff.swift` | Looks inside a file when its name can't be trusted (`.ts`, misnamed files) |
 | `Sources/Convert/Converter.swift`, `Process.swift` | Runs one conversion; external tools, Stop, where output goes |
+| `Sources/Convert/Output.swift` | Writes each result under a hidden working name and gives it its real name only when it's finished, so nothing is ever replaced |
 | `Sources/Convert/FFmpeg.swift` | ffmpeg arguments for each audio/video format |
 | `Sources/Convert/ImageConv.swift`, `SVG.swift` | Image conversion; SVG drawings |
 | `Sources/Convert/DocConv.swift`, `PDFText.swift` | Document conversion, document → PDF, PDF → images/text/Word |

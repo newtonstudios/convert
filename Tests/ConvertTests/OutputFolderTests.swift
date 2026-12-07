@@ -36,44 +36,45 @@ final class OutputFolderTests {
 
     private func touch(_ url: URL) throws { try Data("x".utf8).write(to: url) }
 
+    /// A conversion that writes one byte.
+    private func convert(_ input: URL, ext: String = "jpg") throws -> URL {
+        try Output.file(for: input, ext: ext, fallback: fallback) { try touch($0) }
+    }
+
     @Test func outputGoesNextToTheOriginal() throws {
         let input = try original()
-        let out = try uniqueOutput(for: input, ext: "jpg", fallback: fallback)
+        let out = try convert(input)
         #expect(out == source.appendingPathComponent("photo.jpg"))
         #expect(!OutputFolder.isFallback(out, for: input))
         // A taken name gets a number.
-        try touch(out)
-        #expect(try uniqueOutput(for: input, ext: "jpg", fallback: fallback).lastPathComponent == "photo 2.jpg")
+        #expect(try convert(input).lastPathComponent == "photo 2.jpg")
     }
 
     @Test func readOnlyFolderFallsBack() throws {
         let input = try original()
         makeWritable(source, false)
-        let out = try uniqueOutput(for: input, ext: "jpg", fallback: fallback)
+        let out = try convert(input)
         #expect(out == fallback.appendingPathComponent("photo.jpg"))
         #expect(OutputFolder.isFallback(out, for: input))
         // The same "name 2.ext" rule applies in the fallback folder.
-        try touch(out)
         try touch(fallback.appendingPathComponent("photo 2.jpg"))
-        #expect(try uniqueOutput(for: input, ext: "jpg", fallback: fallback).lastPathComponent == "photo 3.jpg")
+        #expect(try convert(input).lastPathComponent == "photo 3.jpg")
     }
 
     @Test func pageFoldersFallBackToo() throws {
         let input = try original("scan.pdf")
         makeWritable(source, false)
-        let folder = try uniqueFolder(for: input, suffix: " pages", fallback: fallback)
+        let folder = try Output.folder(for: input, suffix: " pages", fallback: fallback) { _ in }
         #expect(folder.path == fallback.appendingPathComponent("scan pages").path)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
-        #expect(try uniqueFolder(for: input, suffix: " pages", fallback: fallback).lastPathComponent == "scan pages 2")
+        let second = try Output.folder(for: input, suffix: " pages", fallback: fallback) { _ in }
+        #expect(second.lastPathComponent == "scan pages 2")
     }
 
     @Test func errorNamesThePermissionProblemWhenNothingIsWritable() throws {
         let input = try original()
         makeWritable(source, false)
         makeWritable(fallback, false)
-        let error = #expect(throws: ConvertError.self) {
-            try uniqueOutput(for: input, ext: "jpg", fallback: fallback)
-        }
+        let error = #expect(throws: ConvertError.self) { try convert(input) }
         #expect(error?.message.contains("read-only") == true)
         #expect(error?.message.contains("fallback") == true)
         #expect(error?.message.contains("JPEG") == false)
