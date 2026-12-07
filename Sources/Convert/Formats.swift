@@ -61,7 +61,8 @@ enum MediaKind: String, CaseIterable {
 enum FileTypes {
     /// Content type identifiers by kind, in the order detection tries them
     /// (PDF and images before the broader audio/video types, documents last). macOS has no type
-    /// for WOFF2, and newer versions none for WOFF; the app bundle declares both itself.
+    /// for WOFF2, and newer versions none for WOFF; the app bundle declares both itself, and
+    /// Pages documents too, for Macs without Pages.
     static let accepted: [(kind: MediaKind, identifiers: [String])] = [
         (.pdf, ["com.adobe.pdf"]),
         (.image, ["public.image"]),
@@ -80,6 +81,7 @@ enum FileTypes {
                 "public.plain-text", "public.rtf", "com.apple.rtfd", "public.html", "com.apple.webarchive",
                 "org.openxmlformats.wordprocessingml.document", "com.microsoft.word.doc",
                 "org.oasis-open.opendocument.text", "net.daringfireball.markdown",
+                "com.apple.iwork.pages.sffpages", "com.apple.iwork.pages.pages",
             ]
         ),
     ]
@@ -89,7 +91,8 @@ enum FileTypes {
     static let extraExtensions: [(kind: MediaKind, exts: Set<String>)] = [
         (.video, ["mkv", "webm", "avi", "flv", "wmv", "ts", "mts", "m2ts", "3gp", "ogv", "mxf", "vob"]),
         (.audio, ["mka", "opus", "ape", "wv", "tta", "dsf", "dff", "ac3", "dts", "amr", "mp2", "caf"]),
-        (.document, ["md", "markdown"]),
+        // A Mac only knows .pages while Pages is installed, and Convert reads it either way.
+        (.document, ["md", "markdown", "pages"]),
         (.font, ["woff", "woff2"]),
     ]
 
