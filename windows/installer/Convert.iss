@@ -1,5 +1,5 @@
 ; The setup program for Convert (Inno Setup 6). Built by ..\build.ps1 -Setup (or -SetupFrom), which passes in:
-;   AppVersion        0.4.0
+;   AppVersion        0.5.0
 ;   AppDir            the folder with the built app (out\app), Convert.msix included
 ;   OutDir            where the setup program goes
 ;   DotNetVersion     the .NET Desktop Runtime to fetch when the PC has none, e.g. 10.0.15

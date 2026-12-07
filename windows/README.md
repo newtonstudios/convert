@@ -6,8 +6,8 @@ file lands next to the original. Everything runs on your PC; nothing is uploaded
 On Windows 11 it sits directly in the context menu (not under "Show more options"); on Windows 10 it is
 in the usual right-click menu. The window follows your light or dark theme and accent colour.
 
-It does what the Mac app does at version 0.4 (see the [main README](../README.md) for the formats and
-settings), with the differences listed under [Differences from the Mac app](#differences-from-the-mac-app).
+It does what the Mac app does at version 0.5, except turning documents and PDFs into Markdown (see the
+[main README](../README.md) for the formats and settings), with the differences listed under [Differences from the Mac app](#differences-from-the-mac-app).
 
 ## Requirements
 
@@ -95,7 +95,7 @@ To try the setup program before you have a certificate:
 
 ```powershell
 .\build.ps1 -Setup -TestSign   # signs like -Install does and asks once (UAC) to trust that certificate here
-.\out\Convert-0.4.0-setup.exe
+.\out\Convert-0.5.0-setup.exe
 ```
 
 A setup program made with `-TestSign` only works on the PC that built it. `.\uninstall.ps1` removes a
