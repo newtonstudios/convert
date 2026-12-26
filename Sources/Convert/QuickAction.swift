@@ -14,20 +14,28 @@ enum QuickAction {
         FileManager.default.fileExists(atPath: url.appendingPathComponent("Contents/document.wflow").path)
     }
 
-    /// The file types an installed Quick Action is offered for; nil when there's none to read.
-    static func installedTypes(at url: URL = QuickAction.url) -> [String]? {
+    /// What an installed Quick Action tells macOS about itself; nil when there's none to read.
+    static func installedService(at url: URL = QuickAction.url) -> [String: Any]? {
         guard let data = try? Data(contentsOf: url.appendingPathComponent("Contents/Info.plist")),
             let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
             let services = info["NSServices"] as? [[String: Any]]
         else { return nil }
-        return services.first?["NSSendFileTypes"] as? [String]
+        return services.first
+    }
+
+    /// The file types an installed Quick Action is offered for; nil when there's none to read.
+    static func installedTypes(at url: URL = QuickAction.url) -> [String]? {
+        installedService(at: url)?["NSSendFileTypes"] as? [String]
     }
 
     /// A Quick Action installed by an older version doesn't list the file types added since
-    /// (fonts, in 0.4), so Finder wouldn't offer "Convert…" for them. It's written again when
-    /// the app opens. One the user removed stays removed.
+    /// (fonts, in 0.4), so Finder wouldn't offer "Convert…" for them. Up to 0.5 it was also limited
+    /// to Finder, so other file managers never offered it. It's written again when the app opens.
+    /// One the user removed stays removed.
     static func updateIfOutdated(at url: URL = QuickAction.url) {
-        guard let types = installedTypes(at: url), Set(types) != Set(FileTypes.identifiers) else { return }
+        guard let types = installedTypes(at: url),
+            Set(types) != Set(FileTypes.identifiers) || installedService(at: url)?["NSRequiredContext"] != nil
+        else { return }
         try? install(at: url)
     }
 
@@ -41,7 +49,7 @@ enum QuickAction {
                 [
                     "NSMenuItem": ["default": "Convert…"],
                     "NSMessage": "runWorkflowAsService",
-                    "NSRequiredContext": ["NSApplicationIdentifier": "com.apple.finder"],
+                    // No NSRequiredContext: the file types are the only limit, so every file manager offers it.
                     "NSSendFileTypes": FileTypes.identifiers,
                     "NSIconName": "NSActionTemplate",
                 ]

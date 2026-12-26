@@ -111,6 +111,8 @@ Now right-click any supported file in Finder → **Quick Actions → Convert…*
 
 If it doesn't show up, check **System Settings → General → Login Items & Extensions → Finder** (on older macOS: **System Settings → Privacy & Security → Extensions → Finder**) and make sure **Convert** is ticked. On some setups it appears under **Services** instead of **Quick Actions**.
 
+Other file managers (Path Finder, ForkLift, QSpace, Bloom…) show it in their right-click menu under **Services**.
+
 ---
 
 ## Requirements
