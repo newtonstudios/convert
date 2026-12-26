@@ -36,6 +36,24 @@ final class QuickActionTests {
         #expect(QuickAction.installedTypes(at: workflow) == FileTypes.identifiers)
     }
 
+    @Test func finderOnlyActionIsRewritten() throws {
+        try QuickAction.install(at: workflow)
+        #expect(QuickAction.installedService(at: workflow)?["NSRequiredContext"] == nil)
+        // What 0.5 installed: every type, but only in Finder.
+        let info = workflow.appendingPathComponent("Contents/Info.plist")
+        let service: [String: Any] = [
+            "NSRequiredContext": ["NSApplicationIdentifier": "com.apple.finder"],
+            "NSSendFileTypes": FileTypes.identifiers,
+        ]
+        try PropertyListSerialization.data(fromPropertyList: ["NSServices": [service]], format: .xml, options: 0)
+            .write(to: info)
+        #expect(QuickAction.installedService(at: workflow)?["NSRequiredContext"] != nil)
+
+        QuickAction.updateIfOutdated(at: workflow)
+        #expect(QuickAction.installedService(at: workflow)?["NSRequiredContext"] == nil)
+        #expect(QuickAction.installedTypes(at: workflow) == FileTypes.identifiers)
+    }
+
     @Test func currentActionIsLeftAlone() throws {
         try QuickAction.install(at: workflow)
         let document = workflow.appendingPathComponent("Contents/document.wflow")
