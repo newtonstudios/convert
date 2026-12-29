@@ -66,6 +66,24 @@ public sealed class ConversionTests : IDisposable
         Assert.True(FF.ProbeFile(out_).HasVideo);
     }
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void VideoWithoutProbeKeepsAudioOnlyWhenPresentAndRequested(bool hasAudio, bool keepAudio)
+    {
+        var input = hasAudio ? Video() : Make("silent.mp4", "-f", "lavfi", "-i", "testsrc2=size=160x96:duration=1", "-c:v", "libx264");
+        var output = Path.Combine(dir, "out.mp4");
+        var target = Targets.ById("mp4-h264")!;
+        var settings = new ConvSettings { Hardware = false, KeepAudio = keepAudio };
+        // An unavailable ffprobe returns an empty Probe. Use the real one to check the result.
+        var args = FF.VideoArgs(target, settings, new Probe());
+        Proc.RunSync(Tools.FFmpeg!, [.. FF.Common, "-i", input, .. args, output]);
+        var result = FF.ProbeFile(output);
+        Assert.True(result.HasVideo);
+        Assert.Equal(hasAudio && keepAudio, result.HasAudio);
+    }
+
     [Fact]
     public async Task SoftwareHevcWithResize()
     {

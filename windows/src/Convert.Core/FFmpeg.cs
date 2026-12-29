@@ -185,9 +185,10 @@ public static class FF
         if (EvenSizeTargets.Contains(t.Id)) filters.Add(EvenSize);
         if (filters.Count > 0) v.AddRange(["-vf", string.Join(",", filters)]);
 
-        if (s.KeepAudio && p.HasAudio)
+        if (s.KeepAudio && (p.HasAudio || !p.Ok))
         {
-            v.AddRange(["-map", "0:a:0", .. audio]);
+            // If ffprobe was unavailable, let ffmpeg take the first audio track if there is one.
+            v.AddRange(["-map", p.Ok ? "0:a:0" : "0:a:0?", .. audio]);
             if (audio[1] == "aac" && p.SampleRate > 48000) v.AddRange(["-ar", "48000"]);
         }
         else v.Add("-an");
